@@ -695,6 +695,7 @@
     el.icName.textContent = p.name || "건물";
     el.icAddr.textContent = p.address || "-";
     renderAnswer(p, matchedRules, casForCard, casMode);
+    renderNear(feature);
     if (prevId !== p.id) el.icMore.open = false;
     el.icScore.textContent = `${cardScore}`;
 
@@ -900,6 +901,75 @@
     el.icTodo.innerHTML = todos.length
       ? `<ul>${todos.map((t) => `<li>${escapeHtml(plainTodo(t))}</li>`).join("")}</ul>`
       : "걸린 규칙이 없어 연결된 점검 항목이 없습니다.";
+  }
+
+  // 시안: 외벽 사이 거리로 옆 건물을 찾는다. 번질 확률이 아니라 가까운 정도와 옆 건물의 등급만 보여 준다.
+  const NEAR_M = 5;
+  const nearGroup = L.layerGroup().addTo(map);
+
+  function ringMeters(feature, lat0) {
+    const g = feature.geometry;
+    const ring = g.type === "MultiPolygon" ? g.coordinates[0][0] : g.coordinates[0];
+    const kx = 111320 * Math.cos((lat0 * Math.PI) / 180);
+    return ring.map(([lon, lat]) => [lon * kx, lat * 110968]);
+  }
+
+  function ringGap(a, b) {
+    let best = { d: Infinity };
+    const scan = (from, to) => {
+      for (const p of from) {
+        for (let i = 1; i < to.length; i += 1) {
+          const [x1, y1] = to[i - 1], [x2, y2] = to[i];
+          const dx = x2 - x1, dy = y2 - y1;
+          const t = clamp(((p[0] - x1) * dx + (p[1] - y1) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+          const q = [x1 + t * dx, y1 + t * dy];
+          const d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+          if (d < best.d) best = { d, p, q };
+        }
+      }
+    };
+    scan(a, b);
+    scan(b, a);
+    return best;
+  }
+
+  function findNear(feature) {
+    const lat0 = map.getCenter().lat;
+    const kx = 111320 * Math.cos((lat0 * Math.PI) / 180);
+    const me = ringMeters(feature, lat0);
+    const out = [];
+    state.layerById.forEach((layer) => {
+      const f = layer.feature;
+      if (f.properties.id === feature.properties.id) return;
+      const ring = ringMeters(f, lat0);
+      if (Math.hypot(ring[0][0] - me[0][0], ring[0][1] - me[0][1]) > 150) return;
+      const gap = ringGap(me, ring);
+      if (gap.d <= NEAR_M) {
+        out.push({ layer, d: gap.d, line: [gap.p, gap.q].map(([x, y]) => [y / 110968, x / kx]), ev: evaluateBuilding(f.properties) });
+      }
+    });
+    return out.sort((a, b) => b.ev.dynamicScore - a.ev.dynamicScore);
+  }
+
+  function renderNear(feature) {
+    nearGroup.clearLayers();
+    const near = findNear(feature);
+    near.forEach((n) => {
+      L.polygon(n.layer.getLatLngs(), { color: "#0f172a", weight: 2, dashArray: "4 3", fill: false, interactive: false }).addTo(nearGroup);
+      const mid = [(n.line[0][0] + n.line[1][0]) / 2, (n.line[0][1] + n.line[1][1]) / 2];
+      L.marker(mid, { interactive: false, icon: L.divIcon({ className: "near-tag", html: `${n.d.toFixed(1)}m`, iconSize: null }) }).addTo(nearGroup);
+    });
+    const risky = near.filter((n) => /^(위험|경고)/.test(n.ev.dynamicGrade));
+    const box = document.getElementById("ic-near");
+    if (!near.length) {
+      box.innerHTML = `${NEAR_M}m 안에 다른 건물이 없습니다.`;
+    } else if (!risky.length) {
+      box.innerHTML = `${NEAR_M}m 안에 건물 ${near.length}동. 불이 크게 번지기 쉬운 건물은 없습니다.`;
+    } else {
+      const q = risky[0].layer.feature.properties;
+      box.innerHTML = `<strong>${risky[0].d.toFixed(1)}m 옆에 ${plainGrade(risky[0].ev.dynamicGrade)} 등급 건물</strong>이 있습니다.` +
+        `<small>${escapeHtml(q.structure)} ${escapeHtml(q.usage)} · ${NEAR_M}m 안에 건물 ${near.length}동</small>`;
+    }
   }
 
   function restyleAll() {
