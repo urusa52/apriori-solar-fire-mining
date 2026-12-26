@@ -12,6 +12,10 @@
 
   <!-- PC에서는 왼쪽 패널, 모바일에서는 위 검색창과 아래 카드로 나뉜다 -->
   <div class="panel">
+  <header class="brand">
+    <h1>화재 위험도 지도</h1>
+    <p>불이 나면 우리 건물은 얼마나 위험할까</p>
+  </header>
   <!-- 좌상단 플로팅 검색 · 상태 · 환경 설정 카드 -->
   <div class="floating-search" id="search-box">
     <div class="search-row">
@@ -25,19 +29,13 @@
     </div>
     <div id="search-results" class="search-results hidden"></div>
 
-    <div class="weather-row" id="weather-row">
-      <span id="weather-text">현재 기상 정보를 불러오는 중...</span>
-      <div class="weather-actions">
-        <button id="btn-reset-live" class="link-btn hidden" type="button">실시간 복귀</button>
-        <button id="btn-toggle-env" class="link-btn" type="button">조건 바꾸기</button>
-      </div>
-    </div>
+    <button id="btn-toggle-env" class="chip" type="button" aria-expanded="false"><span id="weather-text">날씨 불러오는 중</span></button>
 
     <!-- 접이식 실시간 장바구니 환경 시뮬레이터 -->
     <div id="env-panel" class="env-panel hidden">
       <div class="env-head">
         <span>이런 때 불이 난다면</span>
-        <strong id="env-hum-badge" class="env-badge">습도:보통(30-60)</strong>
+        <button id="btn-reset-live" class="link-btn hidden" type="button">지금 시간과 날씨로</button>
       </div>
 
       <div class="env-block">
@@ -75,7 +73,7 @@
     </div>
   </div>
 
-  <!-- 건물 카드: 등급, 왜, 할 일 세 줄만 보이고 나머지는 접어 둔다 -->
+  <!-- 건물 카드: 점수, 이유, 할 일, 옆 건물만 보이고 나머지는 접어 둔다 -->
   <aside id="info-card" class="info-card hidden" aria-label="선택 건물 상세 정보">
     <button id="sheet-handle" class="sheet-handle" type="button" aria-expanded="false" aria-label="카드 펼치기"></button>
     <div class="info-head">
@@ -86,39 +84,34 @@
       <button id="btn-close-info" class="close-btn" type="button" aria-label="닫기">✕</button>
     </div>
 
-    <dl class="answer">
-      <div class="answer-row">
-        <dt>위험</dt>
-        <dd class="answer-grade">
-          <span id="ic-grade" class="ic-grade">-</span>
-          <span id="ic-score-box" class="ic-score-box"><strong id="ic-score">0</strong>점 / 100점</span>
-          <small id="ic-map-grade"></small>
-        </dd>
+    <section class="hero">
+      <div id="ic-tile" class="tile"><strong id="ic-score">0</strong><span>/ 100</span></div>
+      <div>
+        <p id="ic-target" class="hero-target"></p>
+        <p id="ic-grade" class="hero-grade">-</p>
+        <p id="ic-other" class="hero-other"></p>
       </div>
-      <div class="answer-row">
-        <dt>왜</dt>
-        <dd id="ic-why"></dd>
-      </div>
-    </dl>
+      <div id="ic-scale" class="scale" aria-hidden="true"></div>
+    </section>
+
+    <section class="block">
+      <h3>왜 이 점수인가요</h3>
+      <div id="ic-why"></div>
+    </section>
     <details id="ask" class="ask">
-      <summary id="ask-title">내 건물이라면 답해 주세요</summary>
+      <summary><span id="ask-title">내 건물이라면 답하기</span></summary>
       <div id="ask-body"></div>
     </details>
-    <p id="ask-diff" class="ask-diff hidden"></p>
-    <dl class="answer">
-      <div class="answer-row">
-        <dt>준비</dt>
-        <dd id="ic-safety"></dd>
-      </div>
-      <div class="answer-row">
-        <dt>할 일</dt>
-        <dd id="ic-todo"></dd>
-      </div>
-      <div class="answer-row">
-        <dt>옆 건물</dt>
-        <dd id="ic-near"></dd>
-      </div>
-    </dl>
+    <section class="block">
+      <h3>지금 할 일</h3>
+      <p id="ic-safety" class="ready"></p>
+      <div id="ic-todo"></div>
+    </section>
+
+    <section class="block">
+      <h3>옆 건물</h3>
+      <div id="ic-near"></div>
+    </section>
 
     <details id="ic-more" class="ic-more">
       <summary>근거 자세히 보기</summary>
@@ -156,11 +149,10 @@
     </details>
   </aside>
   <div class="panel-empty">
-    <h2>내 건물을 찾아보세요</h2>
     <ol>
-      <li>주소를 검색하거나 지도에서 건물을 누르세요.</li>
-      <li>왜 위험한지 실제 화재 기록으로 확인하세요.</li>
-      <li>몇 가지에 답하면 할 일을 알려 드려요.</li>
+      <li><strong>찾기</strong>주소를 검색하거나 지도에서 건물을 누르세요.</li>
+      <li><strong>이유 보기</strong>조건이 같은 실제 화재에서 어땠는지 보여 드려요.</li>
+      <li><strong>답하기</strong>감지기, 소화기처럼 아는 것만 답하면 할 일을 알려 드려요.</li>
     </ol>
   </div>
   </div>
@@ -171,7 +163,7 @@
       <button class="active" data-mode="casualty" type="button">인명피해</button>
       <button data-mode="property" type="button">재산피해</button>
     </div>
-    <button id="btn-open-pcy-modal" class="icon-pill" type="button">분석 근거</button>
+    <button id="btn-open-pcy-modal" class="icon-pill" type="button"><span class="wide">분석 </span>근거</button>
   </div>
 
   <!-- 왼쪽 아래 범례: 지금 색상 모드의 색 뜻 -->

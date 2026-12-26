@@ -72,12 +72,10 @@
     btnSearch: document.getElementById("btn-search"),
     searchResults: document.getElementById("search-results"),
     statusText: document.getElementById("status-text"),
-    weatherRow: document.getElementById("weather-row"),
     weatherText: document.getElementById("weather-text"),
     btnResetLive: document.getElementById("btn-reset-live"),
     btnToggleEnv: document.getElementById("btn-toggle-env"),
     envPanel: document.getElementById("env-panel"),
-    envHumBadge: document.getElementById("env-hum-badge"),
     sliderHumidity: document.getElementById("slider-humidity"),
     valHumidity: document.getElementById("val-humidity"),
     btnOpenPcyModal: document.getElementById("btn-open-pcy-modal"),
@@ -95,7 +93,10 @@
     icTodo: document.getElementById("ic-todo"),
     icMore: document.getElementById("ic-more"),
     mapLegend: document.getElementById("map-legend"),
-    icScoreBox: document.getElementById("ic-score-box"),
+    icTile: document.getElementById("ic-tile"),
+    icTarget: document.getElementById("ic-target"),
+    icOther: document.getElementById("ic-other"),
+    icScale: document.getElementById("ic-scale"),
     icScore: document.getElementById("ic-score"),
     icScoreDetail: document.getElementById("ic-score-detail"),
     icPcyRules: document.getElementById("ic-pcy-rules"),
@@ -302,10 +303,11 @@
     const list = safetyFor(p);
     const known = list.filter((x) => a[x.k]);
     const ready = known.filter((x) => a[x.k] === "y").length;
-    document.getElementById("ic-safety").innerHTML = known.length
-      ? `<span class="dots">${list.map((x) => `<i class="${a[x.k] || ""}"></i>`).join("")}</span><strong>${list.length}개 중 ${ready}개 준비됨</strong>` +
-        (known.length < list.length ? `<small>${list.length - known.length}개는 아직 답하지 않음</small>` : "")
-      : `<span class="muted-note">위 질문에 답하면 알려 드려요.</span>`;
+    const box = document.getElementById("ic-safety");
+    box.classList.toggle("hidden", !known.length);
+    box.innerHTML =
+      `<span class="dots">${list.map((x) => `<i class="${a[x.k] || ""}"></i>`).join("")}</span>안전 준비 ${list.length}개 중 <strong>${ready}개</strong>` +
+      (known.length < list.length ? `<small> · ${list.length - known.length}개는 아직 답하지 않음</small>` : "");
   }
 
   function answered(props) {
@@ -343,26 +345,28 @@
     return p;
   }
 
-  function renderAsk(feature, afterScore) {
+  function renderAsk(feature) {
     const raw = feature.properties;
     const a = answers.get(raw.id) || {};
     const n = Object.keys(a).length;
-    const before = evaluateBuilding(raw, true).dynamicScore;
-    document.getElementById("ask-title").textContent = n
-      ? `질문 ${n}개 답함 · 준비 ${safetyFor(raw).filter((x) => a[x.k] === "y").length}/${safetyFor(raw).length}`
-      : "내 건물이라면 답해 주세요";
-    const diff = document.getElementById("ask-diff");
-    const changed = afterScore !== null && n > 0 && before !== afterScore;
-    diff.classList.toggle("hidden", !changed);
-    if (changed) diff.innerHTML = `답하기 전 ${before}점 → <strong>답한 뒤 ${afterScore}점</strong>`;
+    const checks = safetyFor(raw);
+    const left = checks.filter((x) => !a[x.k]).length;
+    document.getElementById("ask-title").textContent = !n
+      ? "내 건물이라면 답하기"
+      : left
+        ? `답하는 중 · 준비 질문 ${left}개 남음`
+        : "답 고치기";
+    const now = answered(raw);
+    const infoOpen = document.getElementById("ask-info")?.open || QUESTIONS.some(([k]) => a[k]);
     const body = document.getElementById("ask-body");
-    body.innerHTML = `<b>안전 준비</b>` + safetyFor(raw).map((x) =>
-      `<div class="ask-s"><span>${x.q}</span><div>${["y", "n"].map((v, i) =>
-        `<button type="button" data-k="${x.k}" data-v="${v}" aria-pressed="${a[x.k] === v}" class="${a[x.k] === v ? "on" : ""}">${x.o[i]}</button>`).join("")}</div></div>`).join("") +
-      `<b>건물 정보</b>` + QUESTIONS.map(([k, label, opts]) =>
-      `<div class="ask-q"><span>${label}</span><div>${opts.map((o) =>
-        `<button type="button" data-k="${k}" data-v="${o}" aria-pressed="${a[k] === o}" class="${a[k] === o ? "on" : ""}">${o}</button>`).join("")}</div></div>`).join("") +
-      `<small>모르면 비워 두세요. 답은 저장하지 않고, 창을 닫으면 사라져요.</small>`;
+    const btn = (k, v, text) =>
+      `<button type="button" data-k="${k}" data-v="${v}" aria-pressed="${a[k] === v}" class="${a[k] === v ? "on" : ""}">${text}</button>`;
+    body.innerHTML =
+      checks.map((x) => `<div class="ask-s"><span>${x.q}</span><div>${["y", "n"].map((v, i) => btn(x.k, v, x.o[i])).join("")}</div></div>`).join("") +
+      `<details id="ask-info" class="ask-info"${infoOpen ? " open" : ""}><summary>건물 정보가 다르면 고치기</summary>` +
+      `<p>지금 보고 있는 정보: ${escapeHtml([now.usage, now.structure, now.floors ? `${now.floors}층` : ""].filter(Boolean).join(", "))}</p>` +
+      QUESTIONS.map(([k, label, opts]) => `<div class="ask-q"><span>${label}</span><div>${opts.map((o) => btn(k, o, o)).join("")}</div></div>`).join("") +
+      `</details><small>모르면 비워 두세요. 답은 저장하지 않고, 새로고침하면 사라져요.</small>`;
     body.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
       const next = { ...(answers.get(raw.id) || {}) };
       if (next[b.dataset.k] === b.dataset.v) delete next[b.dataset.k];
@@ -810,23 +814,27 @@
 
     el.icSub.textContent = p.subdistrict || "-";
     el.icGrade.textContent = plainGrade(cardGradeText);
-    el.icGrade.style.background = gradeColor;
+    el.icTile.style.background = gradeColor;
+    // 다섯 칸 가운데 어디인지: 왼쪽이 낮음, 오른쪽이 높음
+    const step = RISK_COLORS.indexOf(gradeColor);
+    el.icScale.innerHTML = RISK_COLORS.map((c, i) => `<i class="${i === step ? "on" : ""}" style="background:${c}"></i>`).reverse().join("");
     el.icName.textContent = p.name || "건물";
     el.icAddr.textContent = p.address || "-";
     renderAnswer(answered(p), matchedRules, casForCard, casMode);
     renderNear(feature);
-    renderAsk(feature, casMode ? null : dynamicScore);
+    renderAsk(feature);
     renderSafety(p);
     if (prevId !== p.id) {
       el.icMore.open = false;
       document.getElementById("ask").open = false;
     }
     el.icScore.textContent = `${cardScore}`;
-    const mapGrade = document.getElementById("ic-map-grade");
     // 공장처럼 사람이 다칠 위험은 낮아도 크게 번지기 쉬운 건물이 "낮음"으로만 읽히지 않게 재산피해 등급을 함께 적는다
     const other = `재산피해로는 ${plainGrade(dynamicGrade)} ${dynamicScore}점`;
     const bigFire = /^(위험|경고)/.test(dynamicGrade);
-    mapGrade.innerHTML = casMode ? `사람이 다칠 위험 · ${bigFire ? `<strong>${other}</strong>` : other}` : "재산피해가 커질 위험";
+    el.icTarget.textContent = casMode ? "불이 나면 사람이 다칠 위험" : "불이 나면 재산피해가 커질 위험";
+    el.icOther.textContent = casMode ? other : "";
+    el.icOther.classList.toggle("warn", bigFire);
 
     el.icScoreDetail.innerHTML = casMode
       ? `<div class="cas-path">${casForCard.path.map((step) => `<span class="cas-step">${escapeHtml(step.startsWith("≠ ") ? `${plainItem(step.slice(2))} 아님` : plainItem(step))}</span>`).join("")}</div><p class="muted-note" style="margin-top:8px">${CAS_LIMIT}</p>`
@@ -874,8 +882,13 @@
     routeGroup.clearLayers();
 
     el.infoCard.classList.remove("hidden");
+    // 모바일에서는 뒤로 가기로도 카드를 닫을 수 있게 한다
+    if (mobile.matches && !history.state?.card) history.pushState({ card: true }, "");
     if (prevId !== p.id) {
       setSheet(false);
+      // 접었을 때도 답하기 단추까지는 보이게 높이를 맞춘다
+      const ask = document.getElementById("ask");
+      el.infoCard.style.setProperty("--peek", `${ask.offsetTop + ask.firstElementChild.offsetHeight + 16}px`);
       el.infoCard.scrollTop = 0;
       keepVisible(feature);
     }
@@ -900,8 +913,15 @@
   }
 
   function bindSheet() {
+    window.addEventListener("popstate", () => {
+      if (state.selectedId !== null && !history.state?.card) closeInfoCard();
+    });
     el.sheetHandle.addEventListener("click", () => setSheet(!el.infoCard.classList.contains("full")));
-    document.getElementById("ask").addEventListener("toggle", (e) => e.target.open && setSheet(true));
+    document.getElementById("ask").addEventListener("toggle", (e) => {
+      if (!e.target.open) return;
+      setSheet(true);
+      if (mobile.matches) el.infoCard.scrollTop = e.target.offsetTop - 34;
+    });
     el.icMore.addEventListener("toggle", () => el.icMore.open && setSheet(true));
     let startY = null;
     el.infoCard.addEventListener("touchstart", (e) => {
@@ -926,7 +946,9 @@
     state.aiRequestToken += 1;
     state.lshRequestToken += 1;
     routeGroup.clearLayers();
+    nearGroup.clearLayers();
     el.infoCard.classList.add("hidden");
+    if (history.state?.card) history.back();
   }
 
   function renderBuildings(geojson) {
@@ -983,19 +1005,21 @@
           return [lv.color, lv.label, range];
         })
       : Object.keys(GRADE_COLORS).map((g) => [GRADE_COLORS[g], g, GRADE_RANGES[g]]);
-    const title = cas ? "🚑 인명피해 위험 (불이 났을 때)" : "🔥 재산피해 종합 위험 (0-100점)";
+    const title = cas ? "사람이 다칠 위험" : "재산피해가 커질 위험";
     const note = cas
       ? "같은 조건의 과거 화재에서 사상자가 나온 비율 ÷ 전체 평균 5.5%. " + CAS_LIMIT
       : "불이 났을 때 대형 피해로 번질 가능성. 화재 발생 확률이 아닙니다";
+    // 평소에는 다섯 칸짜리 색 막대만 보이고, 누르면 등급별 기준이 펼쳐진다
+    const open = el.mapLegend.querySelector("details")?.open;
     el.mapLegend.innerHTML =
-      `<h4>${title}</h4>` +
+      `<details${open ? " open" : ""}><summary><b>${title}</b><span>낮음</span><span class="scale">${[...rows].reverse().map(([c]) => `<i style="background:${c}"></i>`).join("")}</span><span>높음</span></summary>` +
       rows
         .map(
           ([color, label, range]) =>
-            `<div class="lg-row"><span class="lg-swatch" style="background:${color}"></span><strong>${escapeHtml(label)}</strong>&nbsp;${escapeHtml(range)}</div>`
+            `<div class="lg-row"><span class="lg-swatch" style="background:${color}"></span><strong>${escapeHtml(plainGrade(label))}</strong><span>${escapeHtml(range)}</span></div>`
         )
         .join("") +
-      `<div class="lg-note">${note}</div>`;
+      `<p class="lg-note">${note}</p></details>`;
   }
 
   // ───── 카드의 세 줄 (등급 · 왜 · 할 일) ─────
@@ -1054,29 +1078,46 @@
     return spread ? `쌓아 둔 ${spread[1].replace(/,/g, "·")} 나눠 놓기` : text;
   }
 
+  // 이유는 배수보다 "100건 중 몇 건"으로 먼저 말하고, 전체 건물 화재 평균과 막대로 견준다
+  function whyHtml({ parts, n, k, avg, what, note = "" }) {
+    const per100 = (v) => String(Number((v * 100).toFixed(v < 0.1 ? 1 : 0)));
+    const rate = k / n;
+    const top = Math.max(rate, avg);
+    const bar = (label, v, on) =>
+      `<span>${label}</span><div class="why-bar${on ? " on" : ""}"><i style="width:${Math.max(2, (v / top) * 100).toFixed(1)}%"></i></div><b>${per100(v)}건</b>`;
+    return (
+      (parts.length ? `<p class="tags">${parts.map((t) => `<span>${escapeHtml(t)}</span>`).join("")}</p>` : "") +
+      `<p class="why-line">비슷한 조건의 화재 <strong>100건 중 ${per100(rate)}건</strong>에서 ${what}.</p>` +
+      `<div class="why-bars">${bar("이 조건", rate, true)}${bar("전체 건물", avg, false)}</div>` +
+      `<p class="why-src">실제 화재 ${Number(n).toLocaleString()}건 중 ${Number(k).toLocaleString()}건 · 평균의 ${(rate / avg).toFixed(1)}배${note ? ` · ${note}` : ""}</p>`
+    );
+  }
+
   function renderAnswer(p, matchedRules, cas, casMode) {
     const rule = getDisplayRulesForMode(matchedRules, casMode ? "casualty" : "property", p)[0];
+    const meta = state.pcyData?.metadata;
+    const allProp = meta ? meta.n_heavy_property / meta.n_building_fires : 0;
     if (casMode) {
       // 결정 트리가 이 건물을 나눈 조건 가운데 해당하는 것만 적는다. "주거"는 주택 종류가 나오면 겹치므로 뺀다.
       const hits = cas.path.filter((s) => !s.startsWith("≠ "));
       const parts = hits.filter((s) => !(s.startsWith("장소대:") && hits.some((h) => h.startsWith("장소중:")))).map(plainItem);
-      const others = cas.path.length - hits.length;
-      el.icWhy.innerHTML =
-        `${parts.length ? `${escapeHtml(parts.join(" + "))}: ` : "조건이 비슷한 과거 화재에서 "}사상자가 나온 비율이 <strong>평균의 ${Number(cas.lift).toFixed(1)}배</strong>` +
-        `<small>${Number(cas.n).toLocaleString()}건 중 ${Number(cas.pos).toLocaleString()}건${others ? ` · 나눈 기준 전체는 아래 근거에` : ""}</small>`;
+      el.icWhy.innerHTML = whyHtml({ parts, n: cas.n, k: cas.pos, avg: state.casualtyTree.base_rate, what: "사람이 다치거나 숨졌어요" });
     } else if (rule) {
       const est = estimatedParts(rule, p);
-      el.icWhy.innerHTML =
-        `${rule.items.map((it) => escapeHtml(plainItem(it))).join(" + ")}: 크게 번진 비율이 <strong>평균의 ${rule.rawLift.toFixed(1)}배</strong>` +
-        `<small>같은 ${escapeHtml(useBase(p)?.name || "조건")} 화재 ${rule.useN.toLocaleString()}건 중 ${rule.useK.toLocaleString()}건` +
-        `${est.length ? ` · ${est.join("·")}는 추정값` : ""}</small>`;
+      const use = useBase(p)?.name;
+      el.icWhy.innerHTML = whyHtml({
+        parts: [use, ...rule.items.map(plainItem)].filter(Boolean),
+        n: rule.useN,
+        k: rule.useK,
+        avg: allProp,
+        what: "피해가 크게 번졌어요",
+        note: est.length ? `${est.join(", ")}는 추정값` : "",
+      });
     } else {
       const b = useBase(p);
-      const meta = state.pcyData?.metadata;
       el.icWhy.innerHTML = b
-        ? `${escapeHtml(b.name)} 화재가 크게 번진 비율은 <strong>평균의 ${(b.k / b.n / (meta.n_heavy_property / meta.n_building_fires)).toFixed(1)}배</strong>` +
-          `<small>${b.n.toLocaleString()}건 중 ${b.k.toLocaleString()}건 · 지금 조건에서 더 높아지는 패턴은 없음</small>`
-        : "지금 조건에서는 크게 번진 과거 패턴에 걸리지 않았습니다.";
+        ? whyHtml({ parts: [b.name], n: b.n, k: b.k, avg: allProp, what: "피해가 크게 번졌어요", note: "지금 조건에서 더 높아지는 기록은 없음" })
+        : "지금 조건에서는 크게 번진 과거 기록에 걸리지 않았어요.";
     }
     const todoRule = rule || getDisplayRulesForMode(matchedRules, casMode ? "property" : "casualty", p)[0];
     const todos = todoRule ? String(todoRule.checklist || "").split(" · ").filter(Boolean) : [];
@@ -1087,7 +1128,7 @@
     const list = [...mine, ...fromRule];
     el.icTodo.innerHTML = list.length
       ? `<ul>${list.map((t) => `<li>${t}</li>`).join("")}</ul>`
-      : "걸린 규칙이 없어 연결된 점검 항목이 없습니다.";
+      : "위 질문에 답하면 할 일을 알려 드려요.";
   }
 
   // 외벽 사이 거리로 옆 건물을 찾는다. 번질 확률이 아니라 가까운 정도와 옆 건물의 등급만 보여 준다.
@@ -1149,12 +1190,12 @@
     const risky = near.filter((n) => /^(위험|경고)/.test(n.ev.dynamicGrade));
     const box = document.getElementById("ic-near");
     if (!near.length) {
-      box.innerHTML = `${NEAR_M}m 안에 다른 건물이 없습니다.`;
+      box.innerHTML = `${NEAR_M}m 안에 다른 건물이 없어요.`;
     } else if (!risky.length) {
-      box.innerHTML = `${NEAR_M}m 안에 건물 ${near.length}동. 불이 크게 번지기 쉬운 건물은 없습니다.`;
+      box.innerHTML = `${NEAR_M}m 안에 건물 ${near.length}동. 불이 크게 번지기 쉬운 건물은 없어요.`;
     } else {
       const q = risky[0].layer.feature.properties;
-      box.innerHTML = `<strong>${risky[0].d.toFixed(1)}m 옆에 불이 크게 번지기 쉬운 건물</strong>이 있습니다.` +
+      box.innerHTML = `<strong>${risky[0].d.toFixed(1)}m 옆에 불이 크게 번지기 쉬운 건물</strong>이 있어요.` +
         `<small>${escapeHtml(q.structure)} ${escapeHtml(q.usage)} · ${NEAR_M}m 안에 건물 ${near.length}동</small>`;
     }
   }
@@ -1396,15 +1437,12 @@
   function updateWeatherBanner() {
     const tLabel = getTimeShortLabel(state.timeItem);
     const sLabel = getSeasonShortLabel(state.seasonItem);
-    const tempPart =
-      state.temperature !== null && state.temperature !== undefined
-        ? `${Number(state.temperature).toFixed(1)}°C · `
-        : "";
+    el.btnToggleEnv.classList.toggle("sim", state.weatherMode !== "live");
     if (state.weatherMode === "live") {
-      el.weatherText.textContent = `지금 ${sLabel} ${tLabel} · 습도 ${state.humidity}%`;
+      el.weatherText.innerHTML = `<i class="lead">지금 </i>${sLabel} ${tLabel}<i> · 습도 ${state.humidity}%</i>`;
       el.btnResetLive.classList.add("hidden");
     } else {
-      el.weatherText.textContent = `가정: ${sLabel} ${tLabel} · 습도 ${state.humidity}%`;
+      el.weatherText.innerHTML = `${sLabel} ${tLabel}<i class="lead">라면</i><i> · 습도 ${state.humidity}%</i>`;
       el.btnResetLive.classList.remove("hidden");
     }
   }
@@ -1449,7 +1487,6 @@
 
   function updateEnvUiSync() {
     el.valHumidity.textContent = `${state.humidity}%`;
-    el.envHumBadge.textContent = getHumidityBasketItem();
     document.querySelectorAll("#time-seg .seg-btn").forEach((b) => {
       b.classList.toggle("active", b.dataset.time === state.timeItem);
     });
@@ -1482,6 +1519,7 @@
     el.btnToggleEnv.addEventListener("click", () => {
       const hidden = el.envPanel.classList.toggle("hidden");
       el.btnToggleEnv.classList.toggle("active", !hidden);
+      el.btnToggleEnv.setAttribute("aria-expanded", String(!hidden));
     });
 
     el.btnResetLive.addEventListener("click", () => {
