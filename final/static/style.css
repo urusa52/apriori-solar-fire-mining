@@ -1272,7 +1272,7 @@ body,
   border-radius: 5px;
 }
 
-/* ───── 단순 화면: 세 줄 카드, 우선 점검 목록, 기준 전환 ───── */
+/* ───── 단순 화면: 세 줄 카드, 기준 전환 ───── */
 .mode-seg {
   display: flex;
   background: #ffffff;
@@ -1298,72 +1298,6 @@ body,
 .floating-controls .icon-pill {
   padding: 10px 14px;
   font-size: 13px;
-}
-
-.priority-box {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid #e2e8f0;
-}
-.priority-box h2 {
-  font-size: 13px;
-  padding: 0 4px 4px;
-}
-.priority-list {
-  list-style: none;
-}
-.priority-list button {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  padding: 7px 4px;
-  font-family: inherit;
-  font-size: 13.5px;
-  color: #0f172a;
-  text-align: left;
-  cursor: pointer;
-}
-.priority-list button:hover,
-.priority-list button:focus-visible {
-  background: #f1f5f9;
-}
-.priority-list i {
-  width: 12px;
-  height: 12px;
-  border-radius: 3px;
-  flex: none;
-}
-.priority-list span {
-  flex: 1;
-  min-width: 0;
-}
-.priority-list small {
-  margin-left: 6px;
-  font-size: 11.5px;
-  color: #64748b;
-}
-
-.map-legend {
-  max-width: none;
-}
-.lg-scale {
-  display: flex;
-  gap: 3px;
-}
-.lg-scale span {
-  min-width: 46px;
-  text-align: center;
-  font-size: 11px;
-}
-.lg-scale i {
-  display: block;
-  height: 9px;
-  border-radius: 2px;
-  margin-bottom: 2px;
 }
 
 .info-card .info-head h2 {
@@ -1437,11 +1371,21 @@ body,
   padding-top: 12px;
 }
 
-@media (max-width: 760px) {
-  .info-card {
-    background: #ffffff;
-  }
+@media (max-width: 780px) {
   .map-legend {
     bottom: 76px;
   }
+  .info-card {
+    background: #ffffff;
+  }
+}
+.rule-lines {
+  list-style: none;
+  font-size: 13px;
+}
+.rule-lines li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 0;
 }

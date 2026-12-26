@@ -78,13 +78,7 @@
         <button class="preset-btn" data-time="시간대:심야(00-06)" data-season="계절:겨울" data-humidity="22" data-wind="4" type="button">심야 취약</button>
         <button class="preset-btn" data-time="시간대:심야(00-06)" data-season="계절:겨울" data-humidity="20" data-wind="12" type="button">건조·강풍</button>
       </div>
-      <button id="btn-toggle-stations" class="link-btn" type="button">지도에 소방서 표시</button>
-    </div>
-
-    <!-- 지금 화면에서 점수가 높은 순서 -->
-    <div id="priority-box" class="priority-box hidden">
-      <h2>이 화면에서 먼저 볼 건물</h2>
-      <ol id="priority-list" class="priority-list"></ol>
+      <button id="btn-toggle-stations" class="link-btn active" type="button">지도에 소방서 표시</button>
     </div>
   </div>
 
@@ -138,24 +132,12 @@
       <div class="ic-more-body">
         <div class="ic-section">
           <h3>점수 계산</h3>
-          <div id="ic-score-detail" class="score-detail-panel"></div>
-        </div>
-
-        <div id="ic-casualty-section" class="ic-section hidden">
-          <h3>인명피해 결정 트리</h3>
-          <div id="ic-casualty-box" class="casualty-box">
-            <p class="muted-note">인명피해 결정 트리 데이터를 불러오는 중...</p>
-          </div>
-        </div>
-
-        <div id="ic-poi-section" class="ic-section hidden">
-          <h3>불 쓰는 가게</h3>
-          <div id="ic-poi-box" class="poi-box"></div>
+          <div id="ic-score-detail"></div>
         </div>
 
         <div class="ic-section">
           <h3>걸린 위험 조건</h3>
-          <div id="ic-pcy-rules" class="pcy-rule-list"></div>
+          <ul id="ic-pcy-rules" class="rule-lines"></ul>
         </div>
 
         <div class="ic-section">
