@@ -253,7 +253,102 @@
     return Math.round(delta);
   }
 
-  function evaluateBuilding(props) {
+  // 시안: 사용자가 답한 건물 정보. 이 창의 메모리에만 두고 서버나 AI로 보내지 않는다.
+  const answers = new Map();
+  const WALLS = {
+    콘크리트: { structure: "철근콘크리트조", wall: "철근콘크리트조", roof: "슬라브가", score: 1 },
+    벽돌: { structure: "벽돌조", wall: "벽돌조", score: 3 },
+    샌드위치패널: { structure: "경량철골조(샌드위치패널)", wall: "샌드위치패널조", roof: "샌드위치패널", score: 9 },
+    나무: { structure: "일반목구조", wall: "목조", score: 10 },
+  };
+  const FLOORS = { "1-2층": [2, "저층(1~2)"], "3-5층": [4, "중층(3~5)"], "6층 이상": [6, "고층(6+)"] };
+  const USES = {
+    집: ["단독주택", "장소대:주거", "장소중:단독주택"],
+    아파트: ["공동주택", "장소대:주거", "장소중:공동주택"],
+    가게: ["제1·2종 근린생활시설", "장소대:생활서비스", "장소중:음식점"],
+    "공장·창고": ["창고/공장시설", "장소대:산업시설", "장소중:공장시설"],
+  };
+  const QUESTIONS = [
+    ["wall", "지붕과 벽", Object.keys(WALLS)],
+    ["floor", "층수", Object.keys(FLOORS)],
+    ["use", "쓰임", Object.keys(USES)],
+    ["alarm", "화재감지기", ["있음", "없음"]],
+    ["ext", "소화기", ["있음", "없음"]],
+  ];
+
+  function answered(props) {
+    const a = answers.get(props.id);
+    if (!a) return props;
+    const p = { ...props };
+    let basket = [...getStaticBasket(props)];
+    const swap = (head, item) => {
+      basket = [...basket.filter((it) => !it.startsWith(head)), item];
+    };
+    if (a.wall) {
+      const w = WALLS[a.wall];
+      p.structure = w.structure;
+      p.has_real_struct = true;
+      swap("구조(기둥벽)", `구조(기둥벽):${w.wall}`);
+      if (w.roof) {
+        p.roof_type = w.roof;
+        p.has_real_roof = true;
+        swap("구조(지붕)", `구조(지붕):${w.roof}`);
+      }
+      p.risk_score = clamp(Number(p.risk_score || 0) - Number(p.score_structure || 0) + w.score, 0, 40);
+    }
+    if (a.floor) {
+      p.floors = FLOORS[a.floor][0];
+      p.has_real_floors = true;
+      swap("건물규모", `건물규모:${FLOORS[a.floor][1]}`);
+    }
+    if (a.use) {
+      p.usage = USES[a.use][0];
+      p.has_real_usage = true;
+      swap("장소대", USES[a.use][1]);
+      swap("장소중", USES[a.use][2]);
+    }
+    p.static_basket = basket;
+    return p;
+  }
+
+  function renderAsk(feature, afterScore) {
+    const raw = feature.properties;
+    const a = answers.get(raw.id) || {};
+    const n = Object.keys(a).length;
+    const before = evaluateBuilding(raw, true).dynamicScore;
+    document.getElementById("ask-title").textContent = n ? `내 건물 정보 ${n}개 답함` : "내 건물이라면 답해 주세요";
+    const diff = document.getElementById("ask-diff");
+    const changed = state.riskMode !== "casualty" && n > 0 && before !== afterScore;
+    diff.classList.toggle("hidden", !changed);
+    if (changed) diff.innerHTML = `답하기 전 ${before}점 → <strong>답한 뒤 ${afterScore}점</strong>`;
+    const body = document.getElementById("ask-body");
+    body.innerHTML = QUESTIONS.map(([k, label, opts]) =>
+      `<div class="ask-q"><span>${label}</span><div>${opts.map((o) =>
+        `<button type="button" data-k="${k}" data-v="${o}" aria-pressed="${a[k] === o}" class="${a[k] === o ? "on" : ""}">${o}</button>`).join("")}</div></div>`).join("") +
+      `<small>모르면 비워 두세요. 답은 저장하지 않고, 창을 닫으면 사라져요.</small>`;
+    body.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+      const next = { ...(answers.get(raw.id) || {}) };
+      if (next[b.dataset.k] === b.dataset.v) delete next[b.dataset.k];
+      else next[b.dataset.k] = b.dataset.v;
+      if (Object.keys(next).length) answers.set(raw.id, next);
+      else answers.delete(raw.id);
+      state.layerById.get(raw.id)?.setTooltipContent(buildBuildingTooltip(raw));
+      showInfoCard(feature);
+    }));
+  }
+
+  function myTodos(id, isHome) {
+    const a = answers.get(id) || {};
+    const out = [];
+    if (a.alarm === "없음") out.push(`<strong>화재감지기부터 달기</strong>${isHome ? "<small>소방청 분석: 심야 주택화재 인명피해율은 주택용 소방시설이 없으면 30.4%, 있으면 12.6%</small>" : ""}`);
+    if (a.alarm === "있음") out.push("화재감지기 시험 버튼을 눌러 소리가 나는지 확인");
+    if (a.ext === "없음") out.push("<strong>소화기 한 대 두기</strong>");
+    if (a.ext === "있음") out.push("소화기 압력계 바늘이 초록색에 있는지 확인");
+    return out;
+  }
+
+  function evaluateBuilding(props0, raw = false) {
+    const props = raw ? props0 : answered(props0);
     const rawScore = Number(props.risk_score || 0);
     const spatialBase =
       Number(props.score_discard_max) === 40
@@ -302,7 +397,8 @@
     return { rate: node.rate, lift: node.lift, n: node.n, pos: node.pos, path };
   }
 
-  function predictCasualty(props) {
+  function predictCasualty(props0) {
+    const props = answered(props0);
     const model = state.casualtyTree;
     if (!model || !model.tree) return null;
     const staticItems = getStaticBasket(props);
@@ -567,7 +663,7 @@
   async function requestAiChecklist() {
     if (!state.selectedFeature || !el.icAiResult || !el.btnGenAiChecklist) return;
     const p = state.selectedFeature.properties;
-    const ev = evaluateBuilding(p);
+    const ev = evaluateBuilding(p, true);
     const cacheKey = getAiCacheKey(p);
     const lshKey = getLshCacheKey(p);
     const token = ++state.aiRequestToken;
@@ -694,9 +790,13 @@
     el.icGrade.style.color = casMode && casLvCard.min < 1.0 ? "#3b0764" : "";
     el.icName.textContent = p.name || "건물";
     el.icAddr.textContent = p.address || "-";
-    renderAnswer(p, matchedRules, casForCard, casMode);
+    renderAnswer(answered(p), matchedRules, casForCard, casMode);
     renderNear(feature);
-    if (prevId !== p.id) el.icMore.open = false;
+    renderAsk(feature, dynamicScore);
+    if (prevId !== p.id) {
+      el.icMore.open = false;
+      document.getElementById("ask").open = false;
+    }
     el.icScore.textContent = `${cardScore}`;
 
     el.icScoreDetail.innerHTML = casMode
@@ -722,13 +822,14 @@
 
     // 건축물대장·브이월드에 값이 없어 용도·층수·지역으로 정한 값은 '추정'으로 표시한다
     const est = (flag) => (flag === false ? " (추정)" : "");
-    const roofEst = p.roof_type && p.has_real_roof === false ? " (추정)" : "";
+    const roofEst = answered(p).roof_type && answered(p).has_real_roof === false ? " (추정)" : "";
+    const p1 = answered(p);
     const rows = [
-      ["주용도", (p.usage || "-") + est(p.has_real_usage)],
-      ["주구조", (p.structure || "-") + est(p.has_real_struct)],
-      ["지붕구조", (p.roof_type || "-") + roofEst],
+      ["주용도", (p1.usage || "-") + est(p1.has_real_usage)],
+      ["주구조", (p1.structure || "-") + est(p1.has_real_struct)],
+      ["지붕구조", (p1.roof_type || "-") + roofEst],
       ["준공연도", p.built_year ? `${p.built_year}년 (${p.age}년)` : "미기재"],
-      ["지상층수", p.floors ? `${p.floors}층${est(p.has_real_floors)}` : "-"],
+      ["지상층수", p1.floors ? `${p1.floors}층${est(p1.has_real_floors)}` : "-"],
       ["스프링클러", p.sprinkler_status || "-"],
       ["화기 취급 업소", p.fire_poi_count > 0 ? `${p.fire_poi_count}곳 (${(p.fire_poi_types || []).join(", ")})` : "확인된 업소 없음"],
     ];
@@ -898,8 +999,13 @@
       el.icWhy.textContent = "지금 조건에서는 크게 번진 과거 패턴에 걸리지 않았습니다.";
     }
     const todos = rule ? String(rule.checklist || "").split(" · ").filter(Boolean) : [];
-    el.icTodo.innerHTML = todos.length
-      ? `<ul>${todos.map((t) => `<li>${escapeHtml(plainTodo(t))}</li>`).join("")}</ul>`
+    const a = answers.get(p.id) || {};
+    const mine = myTodos(p.id, /주택/.test(p.usage || ""));
+    // 감지기에 답했으면 규칙에서 나온 감지기 항목은 겹치므로 뺀다
+    const fromRule = todos.map(plainTodo).filter((t) => !(a.alarm && t.includes("화재감지기"))).map(escapeHtml);
+    const list = [...mine, ...fromRule];
+    el.icTodo.innerHTML = list.length
+      ? `<ul>${list.map((t) => `<li>${t}</li>`).join("")}</ul>`
       : "걸린 규칙이 없어 연결된 점검 항목이 없습니다.";
   }
 

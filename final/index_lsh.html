@@ -16,7 +16,7 @@
       <input
         id="search-input"
         type="search"
-        placeholder="점검할 동네나 주소 검색 (예: 조치원역)"
+        placeholder="내 집이나 가게 주소 검색"
         autocomplete="off"
       />
       <button id="btn-search" class="btn-primary" type="button">검색</button>
@@ -109,6 +109,11 @@
       <button id="btn-close-info" class="close-btn" type="button" aria-label="닫기">✕</button>
     </div>
 
+    <details id="ask" class="ask">
+      <summary id="ask-title">내 건물이라면 답해 주세요</summary>
+      <div id="ask-body"></div>
+    </details>
+    <p id="ask-diff" class="ask-diff hidden"></p>
     <dl class="answer">
       <div class="answer-row">
         <dt>등급</dt>
