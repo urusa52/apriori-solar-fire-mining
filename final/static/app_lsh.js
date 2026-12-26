@@ -344,8 +344,34 @@
     return 0.50;
   }
 
+  // 시안: 용도·층수·연면적으로 정기 점검(자체점검) 의무를 추정한다. 실제 의무는 설비에 따라 다를 수 있다.
+  const CHECK_AREA = { "제1·2종 근린생활시설": 600, "창고/공장시설": 1000, "업무/공공시설": 1000, "교육연구시설": 2000 };
+  function regularCheck(p) {
+    if (p.usage === "단독주택") return { out: true, why: "단독주택은 점검 대상 시설이 아님" };
+    if (p.usage === "공동주택" || Number(p.floors) >= 6) return { out: false, why: p.usage === "공동주택" ? "공동주택" : "6층 이상" };
+    const limit = CHECK_AREA[p.usage];
+    const area = Math.round(Number(p.total_area_m2) || 0);
+    if (!limit || !area) return { out: null, why: "용도나 면적을 알 수 없음" };
+    return { out: area < limit, why: `연면적 ${area.toLocaleString()}㎡, 기준 ${limit.toLocaleString()}㎡` };
+  }
+
+  function renderRegion(p) {
+    const box = document.getElementById("region-brief");
+    const key = state.regions && Object.keys(state.regions).find((k) => k !== "전국" && String(p.address || "").startsWith(k.trim()));
+    if (!key) return box.classList.add("hidden");
+    const r = state.regions[key], all = state.regions["전국"];
+    box.classList.remove("hidden");
+    box.innerHTML = `<b>${escapeHtml(key)} 2020~2025년 화재</b>` +
+      `<p>크게 번진 비율 <strong>${(r.rate * 100).toFixed(1)}%</strong> <span>전국 ${(all.rate * 100).toFixed(1)}%</span></p>` +
+      r.top.map(([n, c]) => `<div class="rb"><span>${escapeHtml(n)}</span><i style="width:${(c / r.top[0][1]) * 110}px"></i><em>${c}건</em></div>`).join("") +
+      `<small>크게 번진 화재 ${r.big}건이 난 곳</small>`;
+  }
+
   function styleBuilding(feature, isHover = false) {
     const p = feature.properties;
+    if (state.outOnly && !isHover && state.selectedId !== p.id && regularCheck(p).out !== true) {
+      return { color: "#94a3b8", weight: 0.4, opacity: 0.4, fillColor: "#cbd5e1", fillOpacity: 0.25 };
+    }
     const { dynamicGrade } = evaluateBuilding(p);
     const cas = state.riskMode === "casualty" ? predictCasualty(p) : null;
     const casLv = cas ? casualtyLevel(cas) : null;
@@ -695,6 +721,10 @@
     el.icName.textContent = p.name || "건물";
     el.icAddr.textContent = p.address || "-";
     renderAnswer(p, matchedRules, casForCard, casMode);
+    const chk = regularCheck(p);
+    document.getElementById("ic-check").innerHTML =
+      `<strong>${chk.out === null ? "확인 필요" : chk.out ? "의무 대상이 아닌 것으로 추정" : "의무 대상으로 추정"}</strong><small>${escapeHtml(chk.why)}</small>`;
+    renderRegion(p);
     if (prevId !== p.id) el.icMore.open = false;
     el.icScore.textContent = `${cardScore}`;
 
@@ -1302,6 +1332,12 @@
     bindEvents();
     renderLegend();
     updateEnvUiSync();
+    document.getElementById("btn-out").addEventListener("click", (e) => {
+      state.outOnly = !state.outOnly;
+      e.currentTarget.classList.toggle("active", state.outOnly);
+      restyleAll();
+    });
+    state.regions = await fetch("data/region_brief.json").then((r) => r.json()).catch(() => null);
     await Promise.all([
       (async () => {
         try {

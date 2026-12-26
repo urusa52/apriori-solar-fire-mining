@@ -212,6 +212,7 @@ PUBLIC_FILES = frozenset(
         "/static/style.css",
         "/data/jochiwon_pcy_bonferroni_rules.json",
         "/data/casualty_tree.json",
+        "/data/region_brief.json",
     }
 )
 # 브라우저 주소창이나 다른 사이트가 이 서버를 다른 이름으로 부르는 것(DNS 리바인딩)을 막는다.

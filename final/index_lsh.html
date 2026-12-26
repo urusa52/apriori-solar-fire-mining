@@ -82,12 +82,14 @@
     </div>
   </div>
 
+  <div id="region-brief" class="region-brief hidden"></div>
   <!-- 우상단: 무엇을 기준으로 볼지 + 근거 -->
   <div class="floating-controls">
     <div class="mode-seg" id="mode-seg" role="group" aria-label="위험 기준">
       <button class="active" data-mode="property" type="button">재산피해</button>
       <button data-mode="casualty" type="button">인명피해</button>
     </div>
+    <button id="btn-out" class="icon-pill" type="button">정기 점검 의무 밖만</button>
     <button id="btn-open-pcy-modal" class="icon-pill" type="button">분석 근거</button>
   </div>
 
@@ -124,6 +126,10 @@
       <div class="answer-row">
         <dt>할 일</dt>
         <dd id="ic-todo"></dd>
+      </div>
+      <div class="answer-row" id="check-row">
+        <dt>점검</dt>
+        <dd id="ic-check"></dd>
       </div>
     </dl>
 
