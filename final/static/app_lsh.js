@@ -58,6 +58,7 @@
     selectedFeature: null,
     aiRequestToken: 0,
     lshRequestToken: 0,
+    searchedPoint: null,
     layerById: new Map(),
     pcyCache: new Map(),
     casualtyCache: new Map(),
@@ -78,14 +79,13 @@
     envPanel: document.getElementById("env-panel"),
     envHumBadge: document.getElementById("env-hum-badge"),
     sliderHumidity: document.getElementById("slider-humidity"),
-    sliderWind: document.getElementById("slider-wind"),
     valHumidity: document.getElementById("val-humidity"),
-    valWind: document.getElementById("val-wind"),
     btnOpenPcyModal: document.getElementById("btn-open-pcy-modal"),
     modeSeg: document.getElementById("mode-seg"),
     btnToggleStations: document.getElementById("btn-toggle-stations"),
     zoomHint: document.getElementById("zoom-hint"),
     infoCard: document.getElementById("info-card"),
+    sheetHandle: document.getElementById("sheet-handle"),
     btnCloseInfo: document.getElementById("btn-close-info"),
     icSub: document.getElementById("ic-sub"),
     icGrade: document.getElementById("ic-grade"),
@@ -116,7 +116,12 @@
     maxZoom: 19,
     preferCanvas: true,
     renderer: canvasRenderer,
+    zoomControl: false,
   });
+  L.control.zoom({ position: "bottomright" }).addTo(map);
+
+  // PC는 왼쪽 패널, 모바일은 아래에서 올라오는 카드. 화면만 다르고 점수와 내용은 같다.
+  const mobile = window.matchMedia("(max-width: 780px)");
 
   L.tileLayer(BASEMAPS.vworld_base.url, {
     attribution: BASEMAPS.vworld_base.attribution,
@@ -263,24 +268,6 @@
     return propertyRules(props, matchedRules).filter((r) => r.useLift >= 1.15 && r.useN >= 30);
   }
 
-  function computeWeatherDelta(props) {
-    const h = state.humidity;
-    const w = state.wind;
-    let delta = 0;
-    if (h < 45) delta += (45 - h) * 0.14;
-    else if (h > 65) delta -= (h - 65) * 0.12;
-    if (w > 4) delta += (w - 4) * 0.75;
-    if (delta > 0) {
-      let mult = 1.0;
-      if ((props.neighbor_count_30m || 0) >= 4) mult += 0.15;
-      if (props.structure === "일반목구조" || props.structure === "경량철골조(샌드위치패널)") {
-        mult += 0.15;
-      }
-      delta *= mult;
-    }
-    return Math.round(delta);
-  }
-
   // 사용자가 답한 건물 정보. 이 창의 메모리에만 두고 서버나 AI로 보내지 않는다.
   const answers = new Map();
   const WALLS = {
@@ -363,7 +350,9 @@
     const a = answers.get(raw.id) || {};
     const n = Object.keys(a).length;
     const before = evaluateBuilding(raw, true).dynamicScore;
-    document.getElementById("ask-title").textContent = n ? `질문 ${n}개 답함` : "내 건물이라면 답해 주세요";
+    document.getElementById("ask-title").textContent = n
+      ? `질문 ${n}개 답함 · 준비 ${safetyFor(raw).filter((x) => a[x.k] === "y").length}/${safetyFor(raw).length}`
+      : "내 건물이라면 답해 주세요";
     const diff = document.getElementById("ask-diff");
     const changed = afterScore !== null && n > 0 && before !== afterScore;
     diff.classList.toggle("hidden", !changed);
@@ -410,15 +399,14 @@
       pcyBonus = clamp(Math.round(Math.log2(maxLift) * PCY_LOG_COEF + secondaryBoost), 0, 60);
     }
 
-    const weatherDelta = computeWeatherDelta(props);
-    const dynamicScore = clamp(spatialBase + pcyBonus + weatherDelta, 0, 100);
+    // 날씨 보정은 넣으면 과거 화재를 덜 맞혀서 뺐다 (docs/validation.md)
+    const dynamicScore = clamp(spatialBase + pcyBonus, 0, 100);
     const dynamicGrade = gradeFromScore(dynamicScore);
     return {
       dynamicScore,
       dynamicGrade,
       spatialBase,
       pcyBonus,
-      weatherDelta,
       maxLift,
       matchedRules,
     };
@@ -567,7 +555,7 @@
   }
 
   function getAiCacheKey(p) {
-    return `${p.id}#${state.timeItem}#${state.seasonItem}#${state.humidity}#${state.wind}#${cardMode(p)}`;
+    return `${p.id}#${state.timeItem}#${state.seasonItem}#${state.humidity}#${cardMode(p)}`;
   }
 
   function renderCaseCard(c, isRegionalCard = false) {
@@ -757,7 +745,6 @@
         dynamicGrade: ev.dynamicGrade,
         spatialBase: ev.spatialBase,
         pcyBonus: ev.pcyBonus,
-        weatherDelta: ev.weatherDelta,
         maxLift: ev.maxLift,
       },
       environment: {
@@ -821,7 +808,6 @@
       dynamicGrade,
       spatialBase,
       pcyBonus,
-      weatherDelta,
       matchedRules,
     } = evaluateBuilding(p);
     const casForCard = predictCasualty(p);
@@ -856,7 +842,6 @@
       : `<dl class="info-list">
           <dt>건물 자체</dt><dd>${spatialBase} / 40점</dd>
           <dt>과거 화재 조건</dt><dd>${pcyBonus} / 60점</dd>
-          <dt>날씨</dt><dd>${weatherDelta > 0 ? "+" : ""}${weatherDelta}점</dd>
         </dl>`;
 
     const displayRules = getDisplayRulesForMode(matchedRules, casMode ? "casualty" : "property", answered(p)).slice(0, 3);
@@ -898,6 +883,46 @@
     routeGroup.clearLayers();
 
     el.infoCard.classList.remove("hidden");
+    if (prevId !== p.id) {
+      setSheet(false);
+      el.infoCard.scrollTop = 0;
+      keepVisible(feature);
+    }
+  }
+
+  // ───── 모바일: 아래 카드를 접거나 펼친다 ─────
+  function setSheet(full) {
+    el.infoCard.classList.toggle("full", full);
+    el.sheetHandle.setAttribute("aria-expanded", String(full));
+    el.sheetHandle.setAttribute("aria-label", full ? "카드 접기" : "카드 펼치기");
+  }
+
+  // 고른 건물이 아래 카드나 위 검색창에 가려지면 보이는 곳으로 지도를 옮긴다
+  function keepVisible(feature) {
+    if (!mobile.matches) return;
+    const layer = state.layerById.get(feature.properties.id);
+    if (!layer) return;
+    const top = document.querySelector(".floating-controls").getBoundingClientRect().bottom + 16;
+    const bottom = el.infoCard.getBoundingClientRect().top - 16;
+    const y = map.latLngToContainerPoint(layer.getBounds().getCenter()).y;
+    if (y < top || y > bottom) map.panBy([0, y - (top + bottom) / 2]);
+  }
+
+  function bindSheet() {
+    el.sheetHandle.addEventListener("click", () => setSheet(!el.infoCard.classList.contains("full")));
+    document.getElementById("ask").addEventListener("toggle", (e) => e.target.open && setSheet(true));
+    el.icMore.addEventListener("toggle", () => el.icMore.open && setSheet(true));
+    let startY = null;
+    el.infoCard.addEventListener("touchstart", (e) => {
+      startY = e.target.closest(".sheet-handle, .info-head") ? e.touches[0].clientY : null;
+    }, { passive: true });
+    el.infoCard.addEventListener("touchend", (e) => {
+      if (startY === null || !mobile.matches) return;
+      const dy = e.changedTouches[0].clientY - startY;
+      if (dy < -30) setSheet(true);
+      else if (dy > 30 && el.infoCard.classList.contains("full")) setSheet(false);
+      else if (dy > 30) closeInfoCard();
+    }, { passive: true });
   }
 
   function closeInfoCard() {
@@ -1038,9 +1063,13 @@
   function renderAnswer(p, matchedRules, cas, casMode) {
     const rule = getDisplayRulesForMode(matchedRules, casMode ? "casualty" : "property", p)[0];
     if (casMode) {
+      // 결정 트리가 이 건물을 나눈 조건 가운데 해당하는 것만 적는다. "주거"는 주택 종류가 나오면 겹치므로 뺀다.
+      const hits = cas.path.filter((s) => !s.startsWith("≠ "));
+      const parts = hits.filter((s) => !(s.startsWith("장소대:") && hits.some((h) => h.startsWith("장소중:")))).map(plainItem);
+      const others = cas.path.length - hits.length;
       el.icWhy.innerHTML =
-        `조건이 비슷한 과거 화재에서 사상자가 나온 비율이 <strong>평균의 ${Number(cas.lift).toFixed(1)}배</strong>` +
-        `<small>${Number(cas.n).toLocaleString()}건 중 ${Number(cas.pos).toLocaleString()}건</small>`;
+        `${parts.length ? `${escapeHtml(parts.join(" + "))}: ` : "조건이 비슷한 과거 화재에서 "}사상자가 나온 비율이 <strong>평균의 ${Number(cas.lift).toFixed(1)}배</strong>` +
+        `<small>${Number(cas.n).toLocaleString()}건 중 ${Number(cas.pos).toLocaleString()}건${others ? ` · 나눈 기준 전체는 아래 근거에` : ""}</small>`;
     } else if (rule) {
       const est = estimatedParts(rule, p);
       el.icWhy.innerHTML =
@@ -1177,9 +1206,10 @@
   }
 
   function applyViewportData(data, fromCache = false) {
-    closeInfoCard();
+    const keepId = state.selectedId;
     state.currentMeta = data.meta || {};
     if (data.too_many) {
+      closeInfoCard();
       state.currentBuildings = null;
       buildingGroup.clearLayers();
       stationGroup.clearLayers();
@@ -1194,6 +1224,26 @@
     renderBuildings(data.buildings);
     renderStations(data.stations);
     updateSummaryStatus(fromCache);
+    // 지도를 조금 움직여도 보던 건물 카드는 그대로 둔다
+    const found = findSearched();
+    if (found) showInfoCard(found);
+    else if (state.layerById.has(keepId)) showInfoCard(state.layerById.get(keepId).feature);
+    else if (keepId !== null) closeInfoCard();
+  }
+
+  // 검색한 지점을 품은 건물을 찾는다. 없으면 가까운 건물로 짐작하지 않고 지도만 옮긴다.
+  function findSearched() {
+    const pt = state.searchedPoint;
+    state.searchedPoint = null;
+    if (!pt || !state.currentBuildings) return null;
+    const inside = (ring) =>
+      ring.reduce((hit, [x, y], i) => {
+        const [x0, y0] = ring[(i + ring.length - 1) % ring.length];
+        return y > pt.lat !== y0 > pt.lat && pt.lon < ((x0 - x) * (pt.lat - y)) / (y0 - y) + x ? !hit : hit;
+      }, false);
+    return state.currentBuildings.features.find(({ geometry: g }) =>
+      (g.type === "MultiPolygon" ? g.coordinates : [g.coordinates]).some((poly) => inside(poly[0]))
+    );
   }
 
   async function fetchViewportBuildings() {
@@ -1277,7 +1327,10 @@
         btn.innerHTML = `<strong>${it.title}</strong><span>${it.address || it.category || ""}</span>`;
         btn.addEventListener("click", () => {
           el.searchResults.classList.add("hidden");
-          map.flyTo([it.lat, it.lon], 17, { duration: 0.7 });
+          el.searchInput.blur();
+          closeInfoCard();
+          state.searchedPoint = { lat: Number(it.lat), lon: Number(it.lon) };
+          map.flyTo([it.lat, it.lon], 18, { duration: 0.7 });
         });
         el.searchResults.appendChild(btn);
       });
@@ -1354,10 +1407,10 @@
         ? `${Number(state.temperature).toFixed(1)}°C · `
         : "";
     if (state.weatherMode === "live") {
-      el.weatherText.textContent = `지금 ${sLabel} ${tLabel} · 습도 ${state.humidity}% · 바람 ${Number(state.wind).toFixed(1)}m/s`;
+      el.weatherText.textContent = `지금 ${sLabel} ${tLabel} · 습도 ${state.humidity}%`;
       el.btnResetLive.classList.add("hidden");
     } else {
-      el.weatherText.textContent = `가정: ${sLabel} ${tLabel} · 습도 ${state.humidity}% · 바람 ${Number(state.wind).toFixed(1)}m/s`;
+      el.weatherText.textContent = `가정: ${sLabel} ${tLabel} · 습도 ${state.humidity}%`;
       el.btnResetLive.classList.remove("hidden");
     }
   }
@@ -1371,7 +1424,6 @@
     if (w.season_item) state.seasonItem = w.season_item;
 
     el.sliderHumidity.value = state.humidity;
-    el.sliderWind.value = state.wind;
     document.querySelectorAll(".preset-btn").forEach((b) => b.classList.remove("active"));
     updateEnvUiSync();
   }
@@ -1403,7 +1455,6 @@
 
   function updateEnvUiSync() {
     el.valHumidity.textContent = `${state.humidity}%`;
-    el.valWind.textContent = `${Number(state.wind).toFixed(1)} m/s`;
     el.envHumBadge.textContent = getHumidityBasketItem();
     document.querySelectorAll("#time-seg .seg-btn").forEach((b) => {
       b.classList.toggle("active", b.dataset.time === state.timeItem);
@@ -1415,6 +1466,7 @@
   }
 
   function bindEvents() {
+    bindSheet();
     el.btnSearch.addEventListener("click", runSearch);
     el.searchInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
@@ -1468,14 +1520,6 @@
       restyleAll();
     });
 
-    el.sliderWind.addEventListener("input", () => {
-      document.querySelectorAll(".preset-btn").forEach((b) => b.classList.remove("active"));
-      state.weatherMode = "sim";
-      state.wind = Number(el.sliderWind.value);
-      updateEnvUiSync();
-      restyleAll();
-    });
-
     document.querySelectorAll(".preset-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         document.querySelectorAll(".preset-btn").forEach((b) => b.classList.remove("active"));
@@ -1484,9 +1528,7 @@
         state.timeItem = btn.dataset.time;
         state.seasonItem = btn.dataset.season;
         state.humidity = Number(btn.dataset.humidity);
-        state.wind = Number(btn.dataset.wind);
         el.sliderHumidity.value = state.humidity;
-        el.sliderWind.value = state.wind;
         updateEnvUiSync();
         restyleAll();
       });

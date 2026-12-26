@@ -33,7 +33,7 @@ python fire_pipeline.py --csv data/소방청_화재현황_2020_2025.csv.gz --no-
 | **`METHOD_COMPARISON_REPORT.md`** | **측정법 · 알고리즘별 성능 및 차이 종합 비교 보고서** (A-Priori vs PCY, 무검정 vs 본페로니, 비율 배수 vs 향상도, 전수 vs MinHash·LSH, 기준선·기상·CART 비교 및 검증 프로토콜 차이 해설) |
 | **`화재_위험도_측정.mp4`** | 최종 완성본 실행 영상 (1920×1080 Full HD, 2분 25초, `16.89 MB`) |
 | `server_lsh.py`, `server.py` | 최종 웹 서버 실행기 및 4중 보안 패치(`.env` 차단, 무 CORS, Host·Content-Type 검증)가 적용된 API 프록시 |
-| `index_lsh.html`, `report_lsh.html`, `static/` | 풀스크린 화재 위험도 지도 UI(범례·한 줄 요약·시뮬레이터 포함) 및 새 창 상세 분석 리포트 페이지 |
+| `index_lsh.html`, `report_lsh.html`, `static/` | 화재 위험도 지도 UI. 같은 페이지가 화면 폭에 따라 PC(왼쪽 결과 패널 + 지도)와 모바일(지도 + 아래에서 올라오는 카드, 780px 이하)로 바뀜 및 새 창 상세 분석 리포트 페이지 |
 | `scripts/` | 브이월드(`vworld_service.py`), 건축HUB(`bldg_hub_service.py`), MinHash·LSH(`similar_fire_lsh.py`), PCY+본페로니(`mine_pcy_bonferroni_rules.py`), CART 트리(`decision_tree.py`), 시간 분할 검증(`validate_scores.py`) |
 | `data/` | 본페로니 검증 규칙 125개(`jochiwon_pcy_bonferroni_rules.json`), 인명피해 CART 트리(`casualty_tree.json`), 검증 결과(`validation_report.json`), 소방청 6개년 원본(`소방청_화재현황_2020_2025.csv.gz`) |
 | `docs/` | 시간 분할 검증 원본 표(`validation.md`), **초기 README 대비 최종 구현 차이점 분석 보고서**(`.md`/`.pdf`), **14주차 최종 보고서 PDF**(`Week14_팀_최종보고서.pdf`) |

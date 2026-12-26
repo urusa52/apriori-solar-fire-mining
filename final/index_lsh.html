@@ -3,13 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>화재 위험도 지도: 어디부터 점검할까</title>
+  <title>화재 위험도 지도: 내 건물은 얼마나 위험할까</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <link rel="stylesheet" href="static/style.css" />
 </head>
 <body>
   <div id="map"></div>
 
+  <!-- PC에서는 왼쪽 패널, 모바일에서는 위 검색창과 아래 카드로 나뉜다 -->
+  <div class="panel">
   <!-- 좌상단 플로팅 검색 · 상태 · 환경 설정 카드 -->
   <div class="floating-search" id="search-box">
     <div class="search-row">
@@ -65,42 +67,17 @@
         <input id="slider-humidity" type="range" min="0" max="100" step="1" value="50" />
       </div>
 
-      <div class="slider-group">
-        <div class="slider-label">
-          <span>풍속 (연소확대 가중)</span>
-          <strong id="val-wind">2.5 m/s</strong>
-        </div>
-        <input id="slider-wind" type="range" min="0" max="25" step="0.1" value="2.5" />
-      </div>
-
       <div class="preset-row">
-        <button class="preset-btn" data-time="시간대:주간(06-18)" data-season="계절:봄" data-humidity="50" data-wind="2.5" type="button">평시</button>
-        <button class="preset-btn" data-time="시간대:심야(00-06)" data-season="계절:겨울" data-humidity="22" data-wind="4" type="button">심야 취약</button>
-        <button class="preset-btn" data-time="시간대:심야(00-06)" data-season="계절:겨울" data-humidity="20" data-wind="12" type="button">건조·강풍</button>
+        <button class="preset-btn" data-time="시간대:주간(06-18)" data-season="계절:봄" data-humidity="50" type="button">평시</button>
+        <button class="preset-btn" data-time="시간대:심야(00-06)" data-season="계절:겨울" data-humidity="22" type="button">심야 취약</button>
       </div>
       <button id="btn-toggle-stations" class="link-btn active" type="button">지도에 소방서 표시</button>
     </div>
   </div>
 
-  <!-- 우상단: 무엇을 기준으로 볼지 + 근거 -->
-  <div class="floating-controls">
-    <div class="mode-seg" id="mode-seg" role="group" aria-label="위험 기준">
-      <button class="active" data-mode="property" type="button">재산피해</button>
-      <button data-mode="casualty" type="button">인명피해</button>
-    </div>
-    <button id="btn-open-pcy-modal" class="icon-pill" type="button">분석 근거</button>
-  </div>
-
-  <!-- 왼쪽 아래 범례: 지금 색상 모드의 색 뜻 -->
-  <div id="map-legend" class="map-legend" aria-label="지도 색 범례"></div>
-
-  <!-- 하단 줌 안내 배지 -->
-  <div id="zoom-hint" class="zoom-hint hidden">
-    지도를 확대하면 화재 위험도를 볼 수 있습니다.
-  </div>
-
   <!-- 건물 카드: 등급, 왜, 할 일 세 줄만 보이고 나머지는 접어 둔다 -->
   <aside id="info-card" class="info-card hidden" aria-label="선택 건물 상세 정보">
+    <button id="sheet-handle" class="sheet-handle" type="button" aria-expanded="false" aria-label="카드 펼치기"></button>
     <div class="info-head">
       <div class="info-title-wrap">
         <h2 id="ic-name">건물명</h2>
@@ -109,11 +86,6 @@
       <button id="btn-close-info" class="close-btn" type="button" aria-label="닫기">✕</button>
     </div>
 
-    <details id="ask" class="ask">
-      <summary id="ask-title">내 건물이라면 답해 주세요</summary>
-      <div id="ask-body"></div>
-    </details>
-    <p id="ask-diff" class="ask-diff hidden"></p>
     <dl class="answer">
       <div class="answer-row">
         <dt>위험</dt>
@@ -124,12 +96,19 @@
         </dd>
       </div>
       <div class="answer-row">
-        <dt>준비</dt>
-        <dd id="ic-safety"></dd>
-      </div>
-      <div class="answer-row">
         <dt>왜</dt>
         <dd id="ic-why"></dd>
+      </div>
+    </dl>
+    <details id="ask" class="ask">
+      <summary id="ask-title">내 건물이라면 답해 주세요</summary>
+      <div id="ask-body"></div>
+    </details>
+    <p id="ask-diff" class="ask-diff hidden"></p>
+    <dl class="answer">
+      <div class="answer-row">
+        <dt>준비</dt>
+        <dd id="ic-safety"></dd>
       </div>
       <div class="answer-row">
         <dt>할 일</dt>
@@ -176,6 +155,33 @@
       </div>
     </details>
   </aside>
+  <div class="panel-empty">
+    <h2>내 건물을 찾아보세요</h2>
+    <ol>
+      <li>주소를 검색하거나 지도에서 건물을 누르세요.</li>
+      <li>왜 위험한지 실제 화재 기록으로 확인하세요.</li>
+      <li>몇 가지에 답하면 할 일을 알려 드려요.</li>
+    </ol>
+  </div>
+  </div>
+
+  <!-- 우상단: 무엇을 기준으로 볼지 + 근거 -->
+  <div class="floating-controls">
+    <div class="mode-seg" id="mode-seg" role="group" aria-label="위험 기준">
+      <button class="active" data-mode="property" type="button">재산피해</button>
+      <button data-mode="casualty" type="button">인명피해</button>
+    </div>
+    <button id="btn-open-pcy-modal" class="icon-pill" type="button">분석 근거</button>
+  </div>
+
+  <!-- 왼쪽 아래 범례: 지금 색상 모드의 색 뜻 -->
+  <div id="map-legend" class="map-legend" aria-label="지도 색 범례"></div>
+
+  <!-- 하단 줌 안내 배지 -->
+  <div id="zoom-hint" class="zoom-hint hidden">
+    지도를 확대하면 화재 위험도를 볼 수 있습니다.
+  </div>
+
 
   <!-- PCY + 본페로니 + MinHash/LSH 분석 리포트 모달 -->
   <div id="pcy-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pcy-modal-title">

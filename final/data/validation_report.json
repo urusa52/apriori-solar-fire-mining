@@ -58,6 +58,17 @@
           "top10_vs_base": 3.45,
           "distinct_scores": 51
         },
+        "map_now_weather": {
+          "label": "지도 규칙 점수 + 기상 보정 (넣지 않기로 함)",
+          "auc": 0.729,
+          "auc_ci95": [
+            0.7196,
+            0.7384
+          ],
+          "top10_hit_rate": 0.2557,
+          "top10_vs_base": 3.35,
+          "distinct_scores": 88
+        },
         "pcy_lift": {
           "label": "이전 지도 PCY 점수 (두 피해 규칙을 섞음)",
           "auc": 0.7319,

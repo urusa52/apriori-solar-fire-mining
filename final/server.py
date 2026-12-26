@@ -108,7 +108,7 @@ def generate_solar_checklist(payload: dict[str, Any]) -> dict[str, Any]:
 
 [위험도 분석 결과]
 - 종합 위험도: {ev.get('dynamicScore', 0)}점 / 100점 ({ev.get('dynamicGrade', '-')})
-- 점수 구성: PCY(k=2) {ev.get('pcyBonus', 0)}/60점 + 물리·공간 {ev.get('spatialBase', 0)}/40점 + 기상 보정 {ev.get('weatherDelta', 0)}점
+- 점수 구성: PCY(k=2) {ev.get('pcyBonus', 0)}/60점 + 물리·공간 {ev.get('spatialBase', 0)}/40점
 - 물리·공간 취약 요인: {factors_text}
 - 현재 환경 조건: {env_ctx.get('time', '-')}, {env_ctx.get('season', '-')}, 습도 {env_ctx.get('humidity', '-')}%, 풍속 {env_ctx.get('wind', '-')} m/s
 - 발동된 PCY(k=2) 복합 위험 규칙:

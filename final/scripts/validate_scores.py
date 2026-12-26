@@ -10,7 +10,7 @@
 2. 2024-2025년 건축물 화재 하나하나에 여러 점수를 매기고, 실제로 대형 재산피해·인명피해가 났는지와 비교한다.
    - 지도 PCY 점수 (app_lsh.js evaluateBuilding과 같은 공식, 향상도 기준 / 예전 비율 배수 기준)
    - 단순 기준: 구조 가연성 점수(지도 40점 중 10점 부분), '심야냐', 단일 품목 최고 향상도(쌍을 안 쓰면?)
-   - PCY + 기상 보정 (지도의 weatherDelta 공식, 화재 당시 습도·풍속 사용)
+   - PCY + 기상 보정 (이전 지도의 weatherDelta 공식, 화재 당시 습도·풍속 사용)
    - 결정 트리 (CART): 재산피해 깊이 4, 인명피해 깊이 6 + 연면적 (지도의 casualty_tree.json과 같은 설정)
 3. PCY 점수와 구조 점수를 섞는 비율 w를 0-1로 바꿔 가며, 2020-2022 규칙 → 2023 화재로 가장 좋은 w를 고르고
    그 w를 2024-2025 시험에 그대로 쓴다 (시험 데이터로 비율을 고르지 않는다).
@@ -294,7 +294,8 @@ def main() -> None:
         tree_scores = [predict(tree, b, vocab) for b in te_b]
 
         candidates: list[tuple[str, str, list[float]]] = [
-            *([("map_now", "지도 규칙 점수 (현재: 재산피해 규칙만, 같은 용도끼리 비교)", same_use)] if lift_key == "lift_prop" else []),
+            *([("map_now", "지도 규칙 점수 (현재: 재산피해 규칙만, 같은 용도끼리 비교)", same_use),
+               ("map_now_weather", "지도 규칙 점수 + 기상 보정 (넣지 않기로 함)", [a + b for a, b in zip(same_use, wdelta)])] if lift_key == "lift_prop" else []),
             ("pcy_lift", "이전 지도 PCY 점수 (두 피해 규칙을 섞음)", pcy_lift),
             ("pcy_ratio", "이전 지도 PCY 점수 (비율 배수 기준, 12/18 main)", pcy_ratio),
             ("pcy_target_only", "PCY 점수 (이 피해 종류의 향상도만)", pcy_target),
