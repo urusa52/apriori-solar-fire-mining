@@ -1465,3 +1465,4 @@ body,
   .ic-more summary { padding: 11px 0; }
 }
 .answer .answer-grade small strong{color:#b91c1c}
+.answer .ic-grade{color:#431407;border:1px solid rgba(67,20,7,.2)}

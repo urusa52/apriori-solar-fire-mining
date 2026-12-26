@@ -4,21 +4,22 @@
   const DEFAULT_CENTER = [37.5665, 126.9780];
   const MAX_CACHE_SIZE = 40;
 
+  // 두 기준이 같은 색을 쓴다. 진할수록 위험하고, 빨강과 초록을 구분하기 어려운 사람도 진하기로 읽을 수 있다.
+  const RISK_COLORS = ["#e0705a", "#f0a064", "#f6ca85", "#fae5c0", "#f6f3ea"];
   const GRADE_COLORS = {
-    "위험(A)": "#ef4444",
-    "경고(B)": "#f97316",
-    "주의(C)": "#eab308",
-    "보통(D)": "#38bdf8",
-    "안전(E)": "#22c55e",
+    "위험(A)": RISK_COLORS[0],
+    "경고(B)": RISK_COLORS[1],
+    "주의(C)": RISK_COLORS[2],
+    "보통(D)": RISK_COLORS[3],
+    "안전(E)": RISK_COLORS[4],
   };
 
-  // 인명피해 모드 전용 보라 계열 팔레트 (재산피해 모드의 빨강-초록 등급색과 구분)
   const CAS_LEVELS = [
-    { min: 2.0, label: "인명 매우높음", color: "#581c87", opacity: 0.88 },
-    { min: 1.5, label: "인명 높음", color: "#9333ea", opacity: 0.78 },
-    { min: 1.0, label: "인명 보통", color: "#c084fc", opacity: 0.66 },
-    { min: 0.6, label: "인명 낮음", color: "#e9d5ff", opacity: 0.56 },
-    { min: 0, label: "인명 매우낮음", color: "#f5f3ff", opacity: 0.45 },
+    { min: 2.0, label: "인명 매우높음", color: RISK_COLORS[0] },
+    { min: 1.5, label: "인명 높음", color: RISK_COLORS[1] },
+    { min: 1.0, label: "인명 보통", color: RISK_COLORS[2] },
+    { min: 0.6, label: "인명 낮음", color: RISK_COLORS[3] },
+    { min: 0, label: "인명 매우낮음", color: RISK_COLORS[4] },
   ];
   const CAS_MAX_LIFT = 3.0; // 이 배수 이상이면 100점
   // PCY 점수 = log2(향상도) × 계수. 계수 23은 최고 규칙(철골조 + 심야, 향상도 5.03)이
@@ -465,13 +466,6 @@
     return `<strong>${escapeHtml(p.name || "건물")}</strong><br/>${head}`;
   }
 
-  function smartFillOpacity(grade) {
-    if (grade === "위험(A)") return 0.85;
-    if (grade === "경고(B)") return 0.76;
-    if (grade === "주의(C)") return 0.64;
-    return 0.50;
-  }
-
   function styleBuilding(feature, isHover = false) {
     const p = feature.properties;
     const { dynamicGrade } = evaluateBuilding(p);
@@ -492,11 +486,11 @@
     }
 
     return {
-      color: "#1e293b",
+      color: "#7c6f64",
       weight: zoom >= 17 ? 0.8 : 0.4,
       opacity: zoom >= 16 ? 0.65 : 0.3,
       fillColor,
-      fillOpacity: casLv ? casLv.opacity : smartFillOpacity(dynamicGrade),
+      fillOpacity: 0.88,
     };
   }
 
@@ -817,7 +811,6 @@
     el.icSub.textContent = p.subdistrict || "-";
     el.icGrade.textContent = plainGrade(cardGradeText);
     el.icGrade.style.background = gradeColor;
-    el.icGrade.style.color = casMode && casLvCard.min < 1.0 ? "#3b0764" : "";
     el.icName.textContent = p.name || "건물";
     el.icAddr.textContent = p.address || "-";
     renderAnswer(answered(p), matchedRules, casForCard, casMode);
