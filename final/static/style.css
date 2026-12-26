@@ -1407,3 +1407,4 @@ body,
 .ask-s button{border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:7px;padding:6px 9px;font:inherit;cursor:pointer}
 .ask-s button.on{background:#1e293b;border-color:#1e293b;color:#fff}
 .dots{display:inline-flex;gap:4px;margin-right:9px}.dots i{width:12px;height:12px;border-radius:50%;border:1.5px solid #94a3b8;box-sizing:border-box}.dots i.y{background:#1e293b;border-color:#1e293b}.dots i.n{background:#fff;border-color:#1e293b}
+.answer .answer-grade{flex-wrap:wrap}.answer .answer-grade small{flex-basis:100%}.answer .answer-grade small:empty{display:none}

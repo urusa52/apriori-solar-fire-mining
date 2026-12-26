@@ -41,6 +41,7 @@
     pcyData: null,
     casualtyTree: null,
     riskMode: "property",
+    modePicked: false,
     currentBuildings: null,
     currentMeta: null,
     weatherMode: "live",
@@ -215,9 +216,42 @@
     return matched;
   }
 
-  function getDisplayRulesForMode(matchedRules) {
+  // 재산피해 규칙은 같은 용도 건물끼리 센 배수로 바꿔 쓴다. 전체 건물로 세면 공장 화재에 끌려 집의 배수가 부풀려진다.
+  // 건수가 적은 칸은 용도 평균 100건을 섞는다. validate_scores.py same_use_points()와 같은 식.
+  const isHome = (p) => /^(단독주택|공동주택)$/.test(p.usage || "");
+
+  function useBase(props) {
+    const use = getStaticBasket(props).find((it) => it.startsWith("장소중:"));
+    const cell = state.pcyData?.metadata?.use_base?.[use];
+    return cell ? { use, name: use.slice(4), n: cell[0], k: cell[1] } : null;
+  }
+
+  const useRuleCache = new WeakMap(); // 키는 matchBuildingPcy()가 바구니별로 캐시한 배열
+  function propertyRules(props, matched) {
+    if (!useRuleCache.has(matched)) useRuleCache.set(matched, buildPropertyRules(props, matched));
+    return useRuleCache.get(matched);
+  }
+
+  function buildPropertyRules(props, matched) {
+    const meta = state.pcyData?.metadata;
+    const base = useBase(props);
+    const all = meta ? meta.n_heavy_property / meta.n_building_fires : 0;
+    return matched
+      .filter((r) => Number(r.lift_prop) >= 1.15)
+      .map((r) => {
+        if (!base || !all) return { ...r, useLift: Number(r.lift_prop), rawLift: Number(r.lift_prop), useN: r.total_fires, useK: r.count_prop };
+        const [n, k] = r.by_use?.[base.use] || [0, 0];
+        return { ...r, useLift: (k + (100 * base.k) / base.n) / (n + 100) / all, rawLift: n ? k / n / all : 0, useN: n, useK: k };
+      })
+      .sort((a, b) => b.useLift - a.useLift || b.useN - a.useN);
+  }
+
+  // 집은 사람이 다칠 위험부터 보여 준다. 사용자가 위의 단추로 기준을 고르면 그 기준을 따른다.
+  const cardMode = (p) => (!state.modePicked && isHome(p) && state.casualtyTree ? "casualty" : state.riskMode);
+
+  function getDisplayRulesForMode(matchedRules, mode, props) {
     if (!matchedRules || matchedRules.length === 0) return [];
-    if (state.riskMode === "casualty") {
+    if (mode === "casualty") {
       return matchedRules
         .filter((r) => r.primary_target === "인명피해" || ruleLiftFor(r, "casualty") >= 1.15)
         .sort(
@@ -226,13 +260,7 @@
             (b.count_cas || 0) - (a.count_cas || 0)
         );
     }
-    return matchedRules
-      .filter((r) => r.primary_target === "대형 재산피해" || ruleLiftFor(r, "property") >= 1.15)
-      .sort(
-        (a, b) =>
-          ruleLiftFor(b, "property") - ruleLiftFor(a, "property") ||
-          (b.count_prop || 0) - (a.count_prop || 0)
-      );
+    return propertyRules(props, matchedRules).filter((r) => r.useLift >= 1.15 && r.useN >= 30);
   }
 
   function computeWeatherDelta(props) {
@@ -253,7 +281,7 @@
     return Math.round(delta);
   }
 
-  // 시안: 사용자가 답한 건물 정보. 이 창의 메모리에만 두고 서버나 AI로 보내지 않는다.
+  // 사용자가 답한 건물 정보. 이 창의 메모리에만 두고 서버나 AI로 보내지 않는다.
   const answers = new Map();
   const WALLS = {
     콘크리트: { structure: "철근콘크리트조", wall: "철근콘크리트조", roof: "슬라브가", score: 1 },
@@ -337,7 +365,7 @@
     const before = evaluateBuilding(raw, true).dynamicScore;
     document.getElementById("ask-title").textContent = n ? `질문 ${n}개 답함` : "내 건물이라면 답해 주세요";
     const diff = document.getElementById("ask-diff");
-    const changed = state.riskMode !== "casualty" && n > 0 && before !== afterScore;
+    const changed = afterScore !== null && n > 0 && before !== afterScore;
     diff.classList.toggle("hidden", !changed);
     if (changed) diff.innerHTML = `답하기 전 ${before}점 → <strong>답한 뒤 ${afterScore}점</strong>`;
     const body = document.getElementById("ask-body");
@@ -373,10 +401,12 @@
         : clamp(Math.round(rawScore * 0.4), 0, 40);
 
     const matchedRules = matchBuildingPcy(props);
-    const maxLift = matchedRules.length > 0 ? ruleLift(matchedRules[0]) : 1.0;
+    const lifts = propertyRules(props, matchedRules).map((r) => r.useLift);
+    const maxLift = lifts[0] || 1.0;
+    const strong = lifts.filter((v) => v >= 1.15).length;
     let pcyBonus = 0;
     if (maxLift > 1.0) {
-      const secondaryBoost = matchedRules.length >= 3 ? 6 : matchedRules.length === 2 ? 3 : 0;
+      const secondaryBoost = strong >= 3 ? 6 : strong === 2 ? 3 : 0;
       pcyBonus = clamp(Math.round(Math.log2(maxLift) * PCY_LOG_COEF + secondaryBoost), 0, 60);
     }
 
@@ -533,11 +563,11 @@
   }
 
   function getLshCacheKey(p) {
-    return `${p.id}#${p.usage || ""}#${p.name || ""}#${p.address || ""}#${state.timeItem}#${state.seasonItem}#${getHumidityBasketItem()}#${state.riskMode}`;
+    return `${p.id}#${p.usage || ""}#${p.name || ""}#${p.address || ""}#${state.timeItem}#${state.seasonItem}#${getHumidityBasketItem()}#${cardMode(p)}`;
   }
 
   function getAiCacheKey(p) {
-    return `${p.id}#${state.timeItem}#${state.seasonItem}#${state.humidity}#${state.wind}#${state.riskMode}`;
+    return `${p.id}#${state.timeItem}#${state.seasonItem}#${state.humidity}#${state.wind}#${cardMode(p)}`;
   }
 
   function renderCaseCard(c, isRegionalCard = false) {
@@ -617,7 +647,7 @@
           building_name: p.name || "",
           fire_poi_types: p.fire_poi_types || [],
           top_k: 3,
-          prefer_casualty: state.riskMode === "casualty",
+          prefer_casualty: cardMode(p) === "casualty",
         }),
       });
       const data = await resp.json();
@@ -736,10 +766,10 @@
         humidity: state.humidity,
         wind: state.wind,
       },
-      matched_rules: getDisplayRulesForMode(ev.matchedRules).slice(0, 3).map((r) => ({
+      matched_rules: getDisplayRulesForMode(ev.matchedRules, cardMode(p), p).slice(0, 3).map((r) => ({
         items: r.items,
-        primary_target: state.riskMode === "casualty" ? "인명피해" : "대형 재산피해",
-        max_lift: ruleLiftFor(r, state.riskMode),
+        primary_target: cardMode(p) === "casualty" ? "인명피해" : "대형 재산피해",
+        max_lift: r.rawLift ? Number(r.rawLift.toFixed(2)) : ruleLiftFor(r, "casualty"),
         top_cause: r.top_cause,
         top_spread: r.top_spread,
       })),
@@ -795,7 +825,7 @@
       matchedRules,
     } = evaluateBuilding(p);
     const casForCard = predictCasualty(p);
-    const casMode = state.riskMode === "casualty" && !!casForCard;
+    const casMode = cardMode(answered(p)) === "casualty" && !!casForCard;
     const casLvCard = casForCard ? casualtyLevel(casForCard) : null;
     const gradeColor = casMode ? casLvCard.color : GRADE_COLORS[dynamicGrade] || "#64748b";
     const cardGradeText = casMode ? casLvCard.label : dynamicGrade;
@@ -809,13 +839,17 @@
     el.icAddr.textContent = p.address || "-";
     renderAnswer(answered(p), matchedRules, casForCard, casMode);
     renderNear(feature);
-    renderAsk(feature, dynamicScore);
+    renderAsk(feature, casMode ? null : dynamicScore);
     renderSafety(p);
     if (prevId !== p.id) {
       el.icMore.open = false;
       document.getElementById("ask").open = false;
     }
     el.icScore.textContent = `${cardScore}`;
+    // 집은 인명피해부터 보여 주므로, 지도 색(재산피해)이 무슨 등급인지도 함께 적는다
+    const mapGrade = document.getElementById("ic-map-grade");
+    const differs = casMode && state.riskMode !== "casualty";
+    mapGrade.textContent = differs ? `사람이 다칠 위험 기준 · 지도 색(재산피해)은 ${plainGrade(dynamicGrade)} ${dynamicScore}점` : "";
 
     el.icScoreDetail.innerHTML = casMode
       ? `<div class="cas-path">${casForCard.path.map((step) => `<span class="cas-step">${escapeHtml(step.startsWith("≠ ") ? `${plainItem(step.slice(2))} 아님` : plainItem(step))}</span>`).join("")}</div>`
@@ -825,12 +859,12 @@
           <dt>날씨</dt><dd>${weatherDelta > 0 ? "+" : ""}${weatherDelta}점</dd>
         </dl>`;
 
-    const displayRules = getDisplayRulesForMode(matchedRules).slice(0, 3);
+    const displayRules = getDisplayRulesForMode(matchedRules, casMode ? "casualty" : "property", answered(p)).slice(0, 3);
     el.icPcyRules.innerHTML = displayRules.length
       ? displayRules
           .map(
             (r) =>
-              `<li>${r.items.map((it) => escapeHtml(plainItem(it))).join(" + ")}<strong>${ruleLiftFor(r, state.riskMode).toFixed(1)}배</strong></li>`
+              `<li>${r.items.map((it) => escapeHtml(plainItem(it))).join(" + ")}<strong>${(r.rawLift || ruleLiftFor(r, "casualty")).toFixed(1)}배</strong></li>`
           )
           .join("")
       : '<li class="muted-note">걸린 조건이 없습니다.</li>';
@@ -1002,7 +1036,7 @@
   }
 
   function renderAnswer(p, matchedRules, cas, casMode) {
-    const rule = getDisplayRulesForMode(matchedRules)[0];
+    const rule = getDisplayRulesForMode(matchedRules, casMode ? "casualty" : "property", p)[0];
     if (casMode) {
       el.icWhy.innerHTML =
         `조건이 비슷한 과거 화재에서 사상자가 나온 비율이 <strong>평균의 ${Number(cas.lift).toFixed(1)}배</strong>` +
@@ -1010,13 +1044,19 @@
     } else if (rule) {
       const est = estimatedParts(rule, p);
       el.icWhy.innerHTML =
-        `${rule.items.map((it) => escapeHtml(plainItem(it))).join(" + ")}: 크게 번진 비율이 <strong>평균의 ${ruleLiftFor(rule, "property").toFixed(1)}배</strong>` +
-        `<small>과거 화재 ${rule.total_fires.toLocaleString()}건 중 ${rule.count_prop.toLocaleString()}건` +
+        `${rule.items.map((it) => escapeHtml(plainItem(it))).join(" + ")}: 크게 번진 비율이 <strong>평균의 ${rule.rawLift.toFixed(1)}배</strong>` +
+        `<small>같은 ${escapeHtml(useBase(p)?.name || "조건")} 화재 ${rule.useN.toLocaleString()}건 중 ${rule.useK.toLocaleString()}건` +
         `${est.length ? ` · ${est.join("·")}는 추정값` : ""}</small>`;
     } else {
-      el.icWhy.textContent = "지금 조건에서는 크게 번진 과거 패턴에 걸리지 않았습니다.";
+      const b = useBase(p);
+      const meta = state.pcyData?.metadata;
+      el.icWhy.innerHTML = b
+        ? `${escapeHtml(b.name)} 화재가 크게 번진 비율은 <strong>평균의 ${(b.k / b.n / (meta.n_heavy_property / meta.n_building_fires)).toFixed(1)}배</strong>` +
+          `<small>${b.n.toLocaleString()}건 중 ${b.k.toLocaleString()}건 · 지금 조건에서 더 높아지는 패턴은 없음</small>`
+        : "지금 조건에서는 크게 번진 과거 패턴에 걸리지 않았습니다.";
     }
-    const todos = rule ? String(rule.checklist || "").split(" · ").filter(Boolean) : [];
+    const todoRule = rule || getDisplayRulesForMode(matchedRules, "casualty", p)[0];
+    const todos = todoRule ? String(todoRule.checklist || "").split(" · ").filter(Boolean) : [];
     const a = answers.get(p.id) || {};
     const mine = myTodos(p);
     // 감지기에 답했으면 규칙에서 나온 감지기 항목은 겹치므로 뺀다
@@ -1027,7 +1067,7 @@
       : "걸린 규칙이 없어 연결된 점검 항목이 없습니다.";
   }
 
-  // 시안: 외벽 사이 거리로 옆 건물을 찾는다. 번질 확률이 아니라 가까운 정도와 옆 건물의 등급만 보여 준다.
+  // 외벽 사이 거리로 옆 건물을 찾는다. 번질 확률이 아니라 가까운 정도와 옆 건물의 등급만 보여 준다.
   const NEAR_M = 5;
   const nearGroup = L.layerGroup().addTo(map);
 
@@ -1470,8 +1510,9 @@
     });
     el.modeSeg.querySelectorAll("button").forEach((btn) => {
       btn.addEventListener("click", () => {
-        if (state.riskMode === btn.dataset.mode) return;
+        if (state.riskMode === btn.dataset.mode && state.modePicked) return;
         state.riskMode = btn.dataset.mode;
+        state.modePicked = true;
         el.modeSeg.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b === btn));
         renderLegend();
         restyleAll();
