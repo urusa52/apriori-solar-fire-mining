@@ -418,18 +418,6 @@ body,
   color: #475569;
   font-size: 11px;
 }
-.ic-summary {
-  margin: 6px 0 0;
-  font-size: 13px;
-  line-height: 1.45;
-  color: #0f172a;
-  background: #f1f5f9;
-  border-radius: 8px;
-  padding: 6px 8px;
-}
-.ic-summary:empty {
-  display: none;
-}
 
 .zoom-hint {
   position: fixed;
@@ -1282,4 +1270,178 @@ body,
   font-size: 10.5px;
   padding: 2px 6px;
   border-radius: 5px;
+}
+
+/* ───── 단순 화면: 세 줄 카드, 우선 점검 목록, 기준 전환 ───── */
+.mode-seg {
+  display: flex;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 3px;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+}
+.mode-seg button {
+  border: none;
+  background: transparent;
+  color: #475569;
+  font: 600 13px/1 inherit;
+  font-family: inherit;
+  padding: 8px 14px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.mode-seg button.active {
+  background: #1e293b;
+  color: #ffffff;
+}
+.floating-controls .icon-pill {
+  padding: 10px 14px;
+  font-size: 13px;
+}
+
+.priority-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #e2e8f0;
+}
+.priority-box h2 {
+  font-size: 13px;
+  padding: 0 4px 4px;
+}
+.priority-list {
+  list-style: none;
+}
+.priority-list button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  padding: 7px 4px;
+  font-family: inherit;
+  font-size: 13.5px;
+  color: #0f172a;
+  text-align: left;
+  cursor: pointer;
+}
+.priority-list button:hover,
+.priority-list button:focus-visible {
+  background: #f1f5f9;
+}
+.priority-list i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  flex: none;
+}
+.priority-list span {
+  flex: 1;
+  min-width: 0;
+}
+.priority-list small {
+  margin-left: 6px;
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+.map-legend {
+  max-width: none;
+}
+.lg-scale {
+  display: flex;
+  gap: 3px;
+}
+.lg-scale span {
+  min-width: 46px;
+  text-align: center;
+  font-size: 11px;
+}
+.lg-scale i {
+  display: block;
+  height: 9px;
+  border-radius: 2px;
+  margin-bottom: 2px;
+}
+
+.info-card .info-head h2 {
+  font-size: 18px;
+}
+.info-card .ic-addr {
+  font-size: 12.5px;
+}
+.answer-row {
+  display: grid;
+  grid-template-columns: 46px 1fr;
+  gap: 10px;
+  padding: 11px 0;
+}
+.answer-row + .answer-row {
+  border-top: 1px solid #e2e8f0;
+}
+.answer dt {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #64748b;
+}
+.answer dd {
+  font-size: 15px;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+.answer small {
+  display: block;
+  font-size: 12px;
+  color: #64748b;
+}
+.answer ul {
+  padding-left: 17px;
+}
+.answer-grade {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.answer .ic-grade {
+  font-size: 16px;
+  padding: 3px 12px;
+}
+.answer .ic-score-box {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 13px;
+  color: #475569;
+}
+.answer .ic-score-box strong {
+  display: inline;
+  font-size: 20px;
+  color: #0f172a;
+}
+.ic-more {
+  border-top: 1px solid #e2e8f0;
+  padding-top: 11px;
+}
+.ic-more summary {
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #1d4ed8;
+}
+.ic-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 12px;
+}
+
+@media (max-width: 760px) {
+  .info-card {
+    background: #ffffff;
+  }
+  .map-legend {
+    bottom: 76px;
+  }
 }

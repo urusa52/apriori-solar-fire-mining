@@ -52,7 +52,7 @@
     liveWeather: null,
     lastWeatherLat: null,
     lastWeatherLon: null,
-    showStations: true,
+    showStations: false,
     selectedId: null,
     selectedFeature: null,
     aiRequestToken: 0,
@@ -81,7 +81,9 @@
     valHumidity: document.getElementById("val-humidity"),
     valWind: document.getElementById("val-wind"),
     btnOpenPcyModal: document.getElementById("btn-open-pcy-modal"),
-    btnToggleRiskMode: document.getElementById("btn-toggle-risk-mode"),
+    modeSeg: document.getElementById("mode-seg"),
+    priorityBox: document.getElementById("priority-box"),
+    priorityList: document.getElementById("priority-list"),
     btnToggleStations: document.getElementById("btn-toggle-stations"),
     zoomHint: document.getElementById("zoom-hint"),
     infoCard: document.getElementById("info-card"),
@@ -90,11 +92,12 @@
     icGrade: document.getElementById("ic-grade"),
     icName: document.getElementById("ic-name"),
     icAddr: document.getElementById("ic-addr"),
-    icSummary: document.getElementById("ic-summary"),
+    icWhy: document.getElementById("ic-why"),
+    icTodo: document.getElementById("ic-todo"),
+    icMore: document.getElementById("ic-more"),
     mapLegend: document.getElementById("map-legend"),
     icScoreBox: document.getElementById("ic-score-box"),
     icScore: document.getElementById("ic-score"),
-    btnToggleScoreDetail: document.getElementById("btn-toggle-score-detail"),
     icScoreDetail: document.getElementById("ic-score-detail"),
     icCasualtyBox: document.getElementById("ic-casualty-box"),
     icCasualtySection: document.getElementById("ic-casualty-section"),
@@ -700,31 +703,23 @@
     const gradeColor = casMode ? casLvCard.color : GRADE_COLORS[dynamicGrade] || "#64748b";
     const cardGradeText = casMode ? casLvCard.label : dynamicGrade;
     const cardScore = casMode ? casualtyScore(casForCard) : dynamicScore;
-    const scoreStrokeColor = casMode && casLvCard.min < 1.0 ? "#7e22ce" : gradeColor;
 
     el.icSub.textContent = p.subdistrict || "-";
-    el.icGrade.textContent = cardGradeText;
+    el.icGrade.textContent = plainGrade(cardGradeText);
     el.icGrade.style.background = gradeColor;
     el.icGrade.style.color = casMode && casLvCard.min < 1.0 ? "#3b0764" : "";
     el.icName.textContent = p.name || "건물";
     el.icAddr.textContent = p.address || "-";
-    if (el.icSummary) el.icSummary.textContent = buildPlainSummary(p, evaluateBuilding(p), casForCard, casMode);
+    renderAnswer(p, matchedRules, casForCard, casMode);
+    if (prevId !== p.id) el.icMore.open = false;
     el.icScore.textContent = `${cardScore}`;
-    el.icScore.style.color = scoreStrokeColor;
-    el.icScoreBox.style.borderColor = scoreStrokeColor;
 
     const scoreAge = Number(p.score_age || 0);
     const scoreStructure = Number(p.score_structure || 0);
     const scoreSpread = Number(p.score_spread || 0);
     const scorePoi = Number(p.score_poi || p.fire_poi_score || 0);
 
-    if (el.icScoreDetail && el.btnToggleScoreDetail) {
-      if (prevId !== p.id) {
-        el.icScoreDetail.classList.add("hidden");
-        el.btnToggleScoreDetail.textContent = "상세 점수 보기";
-        el.btnToggleScoreDetail.classList.remove("active");
-      }
-
+    if (el.icScoreDetail) {
       let pcyReasonHtml = "";
       if (matchedRules.length === 0) {
         pcyReasonHtml = "이 건물과 현재 시간·날씨 조건에 해당하는 과거 대형화재 패턴이 없어 <strong>0점</strong>이 반영되었습니다.";
@@ -971,35 +966,126 @@
           return [lv.color, lv.label, range];
         })
       : Object.keys(GRADE_COLORS).map((g) => [GRADE_COLORS[g], g, GRADE_RANGES[g]]);
-    const title = cas ? "🚑 인명피해 위험 (불이 났을 때)" : "🔥 재산피해 종합 위험 (0-100점)";
-    const note = cas
-      ? "같은 조건의 과거 화재에서 사상자가 나온 비율 ÷ 전체 평균 5.5%"
-      : "불이 났을 때 대형 피해로 번질 가능성. 화재 발생 확률이 아닙니다";
+    const title = cas ? "불이 났을 때 사람이 다칠 위험" : "불이 났을 때 크게 번질 위험";
+    const note = cas ? "색은 과거 비슷한 화재의 사상자 비율" : "불이 날 확률이 아닙니다";
     el.mapLegend.innerHTML =
-      `<h4>${title}</h4>` +
+      `<h4>${title}</h4><div class="lg-scale">` +
       rows
+        .reverse()
         .map(
           ([color, label, range]) =>
-            `<div class="lg-row"><span class="lg-swatch" style="background:${color}"></span><strong>${escapeHtml(label)}</strong>&nbsp;${escapeHtml(range)}</div>`
+            `<span title="${escapeHtml(range)}"><i style="background:${color}"></i>${escapeHtml(plainGrade(label))}</span>`
         )
         .join("") +
-      `<div class="lg-note">${note}</div>`;
+      `</div><div class="lg-note">${note}</div>`;
   }
 
-  // ───── 카드 맨 위 한 줄 요약 (분석 용어 없이) ─────
-  function buildPlainSummary(p, ev, cas, casMode) {
-    if (casMode && cas) {
-      const lift = Number(cas.lift || 0);
-      const lv = lift >= 1.5 ? "높은" : lift >= 1.0 ? "평균 정도인" : "낮은";
-      return `이런 조건의 건물에서 불이 나면 사람이 다칠 가능성이 평균의 ${lift.toFixed(1)}배로, ${lv} 편입니다.`;
+  // ───── 카드의 세 줄 (등급 · 왜 · 할 일) ─────
+  function plainGrade(label) {
+    return label.replace(/\(.\)/, "").replace("인명 ", "").replace("매우", "매우 ");
+  }
+
+  const PLAIN_ITEM = {
+    "장소중:공장시설": "공장",
+    "장소중:창고시설": "창고",
+    "시간대:주간(06-18)": "낮(6-18시)",
+    "시간대:야간(18-24)": "저녁(18-24시)",
+    "시간대:심야(00-06)": "심야(0-6시)",
+    "습도:건조(<30)": "건조한 날",
+    "습도:보통(30-60)": "습도 보통",
+    "습도:습함(60+)": "습한 날",
+    "건물규모:저층(1~2)": "1-2층",
+    "건물규모:중층(3~5)": "3-5층",
+    "건물규모:고층(6+)": "6층 이상",
+    "출동도착:7분이상": "소방차 도착 7분 이상",
+    "출동도착:7분미만": "소방차 도착 7분 미만",
+  };
+
+  function plainItem(item) {
+    if (PLAIN_ITEM[item]) return PLAIN_ITEM[item];
+    const value = item.split(":").pop();
+    return item.startsWith("구조(지붕)") ? `${value.replace(/가$/, "")} 지붕` : value;
+  }
+
+  // 규칙이 기댄 값이 건축물대장 실측이 아니라 추정이면 카드에서 바로 밝힌다
+  function estimatedParts(rule, p) {
+    const parts = [];
+    rule.items.forEach((it) => {
+      if (it.startsWith("구조(기둥벽)") && p.has_real_struct === false) parts.push("구조");
+      if (it.startsWith("구조(지붕)") && p.has_real_roof === false) parts.push("지붕");
+      if (it.startsWith("장소") && p.has_real_usage === false) parts.push("용도");
+      if (it.startsWith("건물규모") && p.has_real_floors === false) parts.push("층수");
+    });
+    return parts;
+  }
+
+  // 규칙 파일의 checklist 문구를 현장에서 읽기 쉬운 말로 바꾼다. 모르는 문구는 그대로 둔다.
+  const PLAIN_TODO = [
+    ["심야 무인", "밤에 울릴 화재감지기와 자동신고 설비 확인"],
+    ["가연성 외벽", "불에 잘 타는 외벽·지붕과 방화구획 확인"],
+    ["노후 분전반", "낡은 분전반, 문어발 배선, 누전차단기 확인"],
+    ["조리·화기", "조리, 흡연, 용접처럼 불 쓰는 곳 확인"],
+    ["건조기 난방", "난방·전열기구 주변에 탈 물건이 없는지 확인"],
+    ["초기 골든타임", "소화전과 비상소화장치가 작동하는지 확인"],
+  ];
+
+  function plainTodo(text) {
+    const hit = PLAIN_TODO.find(([head]) => text.startsWith(head));
+    if (hit) return hit[1];
+    const spread = text.match(/^주요 연소확대물\((.+?) \(/);
+    return spread ? `쌓아 둔 ${spread[1].replace(/,/g, "·")} 나눠 놓기` : text;
+  }
+
+  function renderAnswer(p, matchedRules, cas, casMode) {
+    const rule = getDisplayRulesForMode(matchedRules)[0];
+    if (casMode) {
+      el.icWhy.innerHTML =
+        `조건이 비슷한 과거 화재에서 사상자가 나온 비율이 <strong>평균의 ${Number(cas.lift).toFixed(1)}배</strong>` +
+        `<small>${Number(cas.n).toLocaleString()}건 중 ${Number(cas.pos).toLocaleString()}건</small>`;
+    } else if (rule) {
+      const est = estimatedParts(rule, p);
+      el.icWhy.innerHTML =
+        `${rule.items.map((it) => escapeHtml(plainItem(it))).join(" + ")}: 크게 번진 비율이 <strong>평균의 ${ruleLiftFor(rule, "property").toFixed(1)}배</strong>` +
+        `<small>과거 화재 ${rule.total_fires.toLocaleString()}건 중 ${rule.count_prop.toLocaleString()}건` +
+        `${est.length ? ` · ${est.join("·")}는 추정값` : ""}</small>`;
+    } else {
+      el.icWhy.textContent = "지금 조건에서는 크게 번진 과거 패턴에 걸리지 않았습니다.";
     }
-    const grade = ev.dynamicGrade.replace(/\(.\)/, "");
-    if (!ev.matchedRules.length) {
-      return `종합 위험 '${grade}'. 지금 조건에서 대형 피해로 이어진 과거 패턴은 걸리지 않았습니다.`;
-    }
-    const top = ev.matchedRules[0];
-    const plain = top.items.map((it) => it.split(":").pop().replace(/\(.*\)/, "")).join(" + ");
-    return `종합 위험 '${grade}'. 과거 화재에서 '${plain}' 조건은 대형 피해가 평균의 ${ruleLift(top).toFixed(1)}배였습니다.`;
+    const todos = rule ? String(rule.checklist || "").split(" · ").filter(Boolean) : [];
+    el.icTodo.innerHTML = todos.length
+      ? `<ul>${todos.map((t) => `<li>${escapeHtml(plainTodo(t))}</li>`).join("")}</ul>`
+      : "걸린 규칙이 없어 연결된 점검 항목이 없습니다.";
+  }
+
+  // ───── 이 화면에서 먼저 볼 건물 (지금 보이는 건물 중 점수 순) ─────
+  function renderPriorityList() {
+    const casMode = state.riskMode === "casualty" && !!state.casualtyTree;
+    const ranked = (state.currentBuildings?.features || [])
+      .map((feature) => {
+        const p = feature.properties;
+        if (casMode) {
+          const cas = predictCasualty(p);
+          return { feature, score: casualtyScore(cas), color: casualtyLevel(cas).color, tie: cas.n };
+        }
+        const ev = evaluateBuilding(p);
+        return { feature, score: ev.dynamicScore, color: GRADE_COLORS[ev.dynamicGrade], tie: ev.maxLift };
+      })
+      .sort((a, b) => b.score - a.score || b.tie - a.tie)
+      .slice(0, 5);
+    el.priorityBox.classList.toggle("hidden", ranked.length === 0);
+    el.priorityList.innerHTML = "";
+    ranked.forEach(({ feature, score, color }) => {
+      const p = feature.properties;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.innerHTML =
+        `<i style="background:${color}"></i><span>${escapeHtml(p.name || "건물")}` +
+        `<small>${escapeHtml(p.usage || "-")}${p.has_real_usage === false ? " (추정)" : ""}</small></span><strong>${score}점</strong>`;
+      btn.addEventListener("click", () => showInfoCard(feature));
+      const li = document.createElement("li");
+      li.appendChild(btn);
+      el.priorityList.appendChild(li);
+    });
   }
 
   function restyleAll() {
@@ -1011,6 +1097,7 @@
       layer.setTooltipContent(buildBuildingTooltip(p));
     });
     updateSummaryStatus(true);
+    renderPriorityList();
     if (state.selectedId !== null && state.layerById.has(state.selectedId)) {
       showInfoCard(state.layerById.get(state.selectedId).feature);
     }
@@ -1051,6 +1138,7 @@
       stationGroup.clearLayers();
       state.layerById.clear();
       buildingLayer = null;
+      renderPriorityList();
       el.zoomHint.textContent = data.message || "지도를 확대하면 화재 위험도를 볼 수 있습니다.";
       el.zoomHint.classList.remove("hidden");
       setStatusText(data.message || "지도를 확대하면 화재 위험도를 볼 수 있습니다.");
@@ -1059,6 +1147,7 @@
     el.zoomHint.classList.add("hidden");
     renderBuildings(data.buildings);
     renderStations(data.stations);
+    renderPriorityList();
     updateSummaryStatus(fromCache);
   }
 
@@ -1072,6 +1161,7 @@
       stationGroup.clearLayers();
       state.layerById.clear();
       buildingLayer = null;
+      renderPriorityList();
       el.zoomHint.classList.remove("hidden");
       setStatusText("지도를 확대하면 화재 위험도를 볼 수 있습니다.");
       return;
@@ -1220,10 +1310,10 @@
         ? `${Number(state.temperature).toFixed(1)}°C · `
         : "";
     if (state.weatherMode === "live") {
-      el.weatherText.textContent = `실시간 기상: ${tempPart}습도 ${state.humidity}% · 풍속 ${Number(state.wind).toFixed(1)}m/s (${tLabel}·${sLabel})`;
+      el.weatherText.textContent = `지금 ${sLabel} ${tLabel} · 습도 ${state.humidity}% · 바람 ${Number(state.wind).toFixed(1)}m/s`;
       el.btnResetLive.classList.add("hidden");
     } else {
-      el.weatherText.textContent = `시뮬레이션 중: 습도 ${state.humidity}% · 풍속 ${Number(state.wind).toFixed(1)}m/s (${tLabel}·${sLabel})`;
+      el.weatherText.textContent = `가정: ${sLabel} ${tLabel} · 습도 ${state.humidity}% · 바람 ${Number(state.wind).toFixed(1)}m/s`;
       el.btnResetLive.classList.remove("hidden");
     }
   }
@@ -1366,13 +1456,6 @@
     });
 
     el.btnCloseInfo.addEventListener("click", closeInfoCard);
-    if (el.btnToggleScoreDetail && el.icScoreDetail) {
-      el.btnToggleScoreDetail.addEventListener("click", () => {
-        const hidden = el.icScoreDetail.classList.toggle("hidden");
-        el.btnToggleScoreDetail.textContent = hidden ? "상세 점수 보기" : "상세 점수 닫기";
-        el.btnToggleScoreDetail.classList.toggle("active", !hidden);
-      });
-    }
     if (el.btnGenAiChecklist) {
       el.btnGenAiChecklist.addEventListener("click", requestAiChecklist);
     }
@@ -1381,16 +1464,15 @@
       if (el.pcyModal) el.pcyModal.classList.add("hidden");
       window.open("report_lsh.html", "_blank");
     });
-    if (el.btnToggleRiskMode) {
-      el.btnToggleRiskMode.addEventListener("click", () => {
-        state.riskMode = state.riskMode === "property" ? "casualty" : "property";
-        const isCas = state.riskMode === "casualty";
-        el.btnToggleRiskMode.textContent = isCas ? "🚑 인명피해" : "🔥 재산피해";
-        el.btnToggleRiskMode.classList.toggle("active", isCas);
+    el.modeSeg.querySelectorAll("button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (state.riskMode === btn.dataset.mode) return;
+        state.riskMode = btn.dataset.mode;
+        el.modeSeg.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b === btn));
         renderLegend();
         restyleAll();
       });
-    }
+    });
     el.btnClosePcyModal.addEventListener("click", () => el.pcyModal.classList.add("hidden"));
     el.pcyModal.addEventListener("click", (e) => {
       if (e.target === el.pcyModal) el.pcyModal.classList.add("hidden");
