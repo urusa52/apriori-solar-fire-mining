@@ -272,9 +272,28 @@
     ["wall", "지붕과 벽", Object.keys(WALLS)],
     ["floor", "층수", Object.keys(FLOORS)],
     ["use", "쓰임", Object.keys(USES)],
-    ["alarm", "화재감지기", ["있음", "없음"]],
-    ["ext", "소화기", ["있음", "없음"]],
   ];
+  // 준비 상태: 우리 화재 기록에 없는 항목이라 위험 점수에 섞지 않고 따로 센다. 앞의 답이 준비된 상태다.
+  const SAFETY = [
+    { k: "alarm", q: "화재감지기가 있나요?", o: ["있음", "없음"], todo: "화재감지기 달기" },
+    { k: "ext", q: "소화기가 있나요?", o: ["있음", "없음"], todo: "소화기 한 대 두기" },
+    { k: "exit", q: "현관 말고 나갈 길이 있나요?", o: ["있음", "없음"], todo: "현관이 막혔을 때 어디로 나갈지 미리 정하기",
+      apt: { q: "대피공간이나 경량칸막이가 어디 있는지 아나요?", o: ["알아요", "몰라요"], todo: "대피공간·경량칸막이 위치 찾아 두기" } },
+    { k: "clear", q: "나가는 길에 쌓아 둔 물건이 없나요?", o: ["없어요", "있어요"], todo: "현관과 계단에 쌓아 둔 물건 치우기" },
+  ];
+  const isApt = (p) => answered(p).usage === "공동주택";
+  const safetyFor = (p) => SAFETY.map((x) => (x.apt && isApt(p) ? { ...x, ...x.apt } : x));
+
+  function renderSafety(p) {
+    const a = answers.get(p.id) || {};
+    const list = safetyFor(p);
+    const known = list.filter((x) => a[x.k]);
+    const ready = known.filter((x) => a[x.k] === "y").length;
+    document.getElementById("ic-safety").innerHTML = known.length
+      ? `<span class="dots">${list.map((x) => `<i class="${a[x.k] || ""}"></i>`).join("")}</span><strong>${list.length}개 중 ${ready}개 준비됨</strong>` +
+        (known.length < list.length ? `<small>${list.length - known.length}개는 아직 답하지 않음</small>` : "")
+      : `<span class="muted-note">위 질문에 답하면 알려 드려요.</span>`;
+  }
 
   function answered(props) {
     const a = answers.get(props.id);
@@ -316,13 +335,16 @@
     const a = answers.get(raw.id) || {};
     const n = Object.keys(a).length;
     const before = evaluateBuilding(raw, true).dynamicScore;
-    document.getElementById("ask-title").textContent = n ? `내 건물 정보 ${n}개 답함` : "내 건물이라면 답해 주세요";
+    document.getElementById("ask-title").textContent = n ? `질문 ${n}개 답함` : "내 건물이라면 답해 주세요";
     const diff = document.getElementById("ask-diff");
     const changed = state.riskMode !== "casualty" && n > 0 && before !== afterScore;
     diff.classList.toggle("hidden", !changed);
     if (changed) diff.innerHTML = `답하기 전 ${before}점 → <strong>답한 뒤 ${afterScore}점</strong>`;
     const body = document.getElementById("ask-body");
-    body.innerHTML = QUESTIONS.map(([k, label, opts]) =>
+    body.innerHTML = `<b>안전 준비</b>` + safetyFor(raw).map((x) =>
+      `<div class="ask-s"><span>${x.q}</span><div>${["y", "n"].map((v, i) =>
+        `<button type="button" data-k="${x.k}" data-v="${v}" aria-pressed="${a[x.k] === v}" class="${a[x.k] === v ? "on" : ""}">${x.o[i]}</button>`).join("")}</div></div>`).join("") +
+      `<b>건물 정보</b>` + QUESTIONS.map(([k, label, opts]) =>
       `<div class="ask-q"><span>${label}</span><div>${opts.map((o) =>
         `<button type="button" data-k="${k}" data-v="${o}" aria-pressed="${a[k] === o}" class="${a[k] === o ? "on" : ""}">${o}</button>`).join("")}</div></div>`).join("") +
       `<small>모르면 비워 두세요. 답은 저장하지 않고, 창을 닫으면 사라져요.</small>`;
@@ -337,14 +359,9 @@
     }));
   }
 
-  function myTodos(id, isHome) {
-    const a = answers.get(id) || {};
-    const out = [];
-    if (a.alarm === "없음") out.push(`<strong>화재감지기부터 달기</strong>${isHome ? "<small>소방청 분석: 심야 주택화재 인명피해율은 주택용 소방시설이 없으면 30.4%, 있으면 12.6%</small>" : ""}`);
-    if (a.alarm === "있음") out.push("화재감지기 시험 버튼을 눌러 소리가 나는지 확인");
-    if (a.ext === "없음") out.push("<strong>소화기 한 대 두기</strong>");
-    if (a.ext === "있음") out.push("소화기 압력계 바늘이 초록색에 있는지 확인");
-    return out;
+  function myTodos(p) {
+    const a = answers.get(p.id) || {};
+    return safetyFor(p).filter((x) => a[x.k] === "n").map((x) => `<strong>${x.todo}</strong>`);
   }
 
   function evaluateBuilding(props0, raw = false) {
@@ -793,6 +810,7 @@
     renderAnswer(answered(p), matchedRules, casForCard, casMode);
     renderNear(feature);
     renderAsk(feature, dynamicScore);
+    renderSafety(p);
     if (prevId !== p.id) {
       el.icMore.open = false;
       document.getElementById("ask").open = false;
@@ -1000,7 +1018,7 @@
     }
     const todos = rule ? String(rule.checklist || "").split(" · ").filter(Boolean) : [];
     const a = answers.get(p.id) || {};
-    const mine = myTodos(p.id, /주택/.test(p.usage || ""));
+    const mine = myTodos(p);
     // 감지기에 답했으면 규칙에서 나온 감지기 항목은 겹치므로 뺀다
     const fromRule = todos.map(plainTodo).filter((t) => !(a.alarm && t.includes("화재감지기"))).map(escapeHtml);
     const list = [...mine, ...fromRule];

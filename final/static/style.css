@@ -1400,3 +1400,10 @@ body,
 .ask-q button.on{background:#1e293b;border-color:#1e293b;color:#fff}
 .ask small{display:block;margin-top:10px;font-size:12px;color:#64748b}
 .ask-diff{font-size:14px;color:#475569;margin:0}.ask-diff.hidden{display:none}.ask-diff strong{color:#0f172a}
+
+.ask b{display:block;margin-top:12px;font-size:12px;color:#64748b}
+.ask-s{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px;font-size:13px;color:#0f172a;word-break:keep-all}
+.ask-s div{display:flex;gap:5px;flex:none}
+.ask-s button{border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:7px;padding:6px 9px;font:inherit;cursor:pointer}
+.ask-s button.on{background:#1e293b;border-color:#1e293b;color:#fff}
+.dots{display:inline-flex;gap:4px;margin-right:9px}.dots i{width:12px;height:12px;border-radius:50%;border:1.5px solid #94a3b8;box-sizing:border-box}.dots i.y{background:#1e293b;border-color:#1e293b}.dots i.n{background:#fff;border-color:#1e293b}
