@@ -1464,3 +1464,4 @@ body,
   .ask-s button, .ask-q button { min-height: 44px; min-width: 52px; }
   .ic-more summary { padding: 11px 0; }
 }
+.answer .answer-grade small strong{color:#b91c1c}

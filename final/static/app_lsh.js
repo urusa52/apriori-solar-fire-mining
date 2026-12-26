@@ -40,8 +40,7 @@
   const state = {
     pcyData: null,
     casualtyTree: null,
-    riskMode: "property",
-    modePicked: false,
+    riskMode: "casualty",
     currentBuildings: null,
     currentMeta: null,
     weatherMode: "live",
@@ -223,8 +222,6 @@
 
   // 재산피해 규칙은 같은 용도 건물끼리 센 배수로 바꿔 쓴다. 전체 건물로 세면 공장 화재에 끌려 집의 배수가 부풀려진다.
   // 건수가 적은 칸은 용도 평균 100건을 섞는다. validate_scores.py same_use_points()와 같은 식.
-  const isHome = (p) => /^(단독주택|공동주택)$/.test(p.usage || "");
-
   function useBase(props) {
     const use = getStaticBasket(props).find((it) => it.startsWith("장소중:"));
     const cell = state.pcyData?.metadata?.use_base?.[use];
@@ -251,8 +248,8 @@
       .sort((a, b) => b.useLift - a.useLift || b.useN - a.useN);
   }
 
-  // 집은 사람이 다칠 위험부터 보여 준다. 사용자가 위의 단추로 기준을 고르면 그 기준을 따른다.
-  const cardMode = (p) => (!state.modePicked && isHome(p) && state.casualtyTree ? "casualty" : state.riskMode);
+  // 카드는 지도 색과 같은 기준을 쓴다. 처음에는 사람이 다칠 위험이고, 위의 단추로 바꾼다.
+  const cardMode = () => (state.casualtyTree ? state.riskMode : "property");
 
   function getDisplayRulesForMode(matchedRules, mode, props) {
     if (!matchedRules || matchedRules.length === 0) return [];
@@ -832,13 +829,14 @@
       document.getElementById("ask").open = false;
     }
     el.icScore.textContent = `${cardScore}`;
-    // 집은 인명피해부터 보여 주므로, 지도 색(재산피해)이 무슨 등급인지도 함께 적는다
     const mapGrade = document.getElementById("ic-map-grade");
-    const differs = casMode && state.riskMode !== "casualty";
-    mapGrade.textContent = differs ? `사람이 다칠 위험 기준 · 지도 색(재산피해)은 ${plainGrade(dynamicGrade)} ${dynamicScore}점` : "";
+    // 공장처럼 사람이 다칠 위험은 낮아도 크게 번지기 쉬운 건물이 "낮음"으로만 읽히지 않게 재산피해 등급을 함께 적는다
+    const other = `재산피해로는 ${plainGrade(dynamicGrade)} ${dynamicScore}점`;
+    const bigFire = /^(위험|경고)/.test(dynamicGrade);
+    mapGrade.innerHTML = casMode ? `사람이 다칠 위험 · ${bigFire ? `<strong>${other}</strong>` : other}` : "재산피해가 커질 위험";
 
     el.icScoreDetail.innerHTML = casMode
-      ? `<div class="cas-path">${casForCard.path.map((step) => `<span class="cas-step">${escapeHtml(step.startsWith("≠ ") ? `${plainItem(step.slice(2))} 아님` : plainItem(step))}</span>`).join("")}</div>`
+      ? `<div class="cas-path">${casForCard.path.map((step) => `<span class="cas-step">${escapeHtml(step.startsWith("≠ ") ? `${plainItem(step.slice(2))} 아님` : plainItem(step))}</span>`).join("")}</div><p class="muted-note" style="margin-top:8px">${CAS_LIMIT}</p>`
       : `<dl class="info-list">
           <dt>건물 자체</dt><dd>${spatialBase} / 40점</dd>
           <dt>과거 화재 조건</dt><dd>${pcyBonus} / 60점</dd>
@@ -974,6 +972,9 @@
     "안전(E)": "30점 미만",
   };
 
+  // 수치는 docs/validation.md의 인명피해 결정 트리와 재산피해 현재 점수
+  const CAS_LIMIT = "재산피해보다 맞히기 어려운 기준입니다. 높다고 고른 상위 10% 중 실제로 사상자가 나온 화재는 11.4%(평균 5.8%)였습니다.";
+
   function renderLegend() {
     if (!el.mapLegend) return;
     const cas = state.riskMode === "casualty";
@@ -991,7 +992,7 @@
       : Object.keys(GRADE_COLORS).map((g) => [GRADE_COLORS[g], g, GRADE_RANGES[g]]);
     const title = cas ? "🚑 인명피해 위험 (불이 났을 때)" : "🔥 재산피해 종합 위험 (0-100점)";
     const note = cas
-      ? "같은 조건의 과거 화재에서 사상자가 나온 비율 ÷ 전체 평균 5.5%"
+      ? "같은 조건의 과거 화재에서 사상자가 나온 비율 ÷ 전체 평균 5.5%. " + CAS_LIMIT
       : "불이 났을 때 대형 피해로 번질 가능성. 화재 발생 확률이 아닙니다";
     el.mapLegend.innerHTML =
       `<h4>${title}</h4>` +
@@ -1084,7 +1085,7 @@
           `<small>${b.n.toLocaleString()}건 중 ${b.k.toLocaleString()}건 · 지금 조건에서 더 높아지는 패턴은 없음</small>`
         : "지금 조건에서는 크게 번진 과거 패턴에 걸리지 않았습니다.";
     }
-    const todoRule = rule || getDisplayRulesForMode(matchedRules, "casualty", p)[0];
+    const todoRule = rule || getDisplayRulesForMode(matchedRules, casMode ? "property" : "casualty", p)[0];
     const todos = todoRule ? String(todoRule.checklist || "").split(" · ").filter(Boolean) : [];
     const a = answers.get(p.id) || {};
     const mine = myTodos(p);
@@ -1160,7 +1161,7 @@
       box.innerHTML = `${NEAR_M}m 안에 건물 ${near.length}동. 불이 크게 번지기 쉬운 건물은 없습니다.`;
     } else {
       const q = risky[0].layer.feature.properties;
-      box.innerHTML = `<strong>${risky[0].d.toFixed(1)}m 옆에 ${plainGrade(risky[0].ev.dynamicGrade)} 등급 건물</strong>이 있습니다.` +
+      box.innerHTML = `<strong>${risky[0].d.toFixed(1)}m 옆에 불이 크게 번지기 쉬운 건물</strong>이 있습니다.` +
         `<small>${escapeHtml(q.structure)} ${escapeHtml(q.usage)} · ${NEAR_M}m 안에 건물 ${near.length}동</small>`;
     }
   }
@@ -1465,6 +1466,13 @@
     updateWeatherBanner();
   }
 
+  function setMode(mode) {
+    state.riskMode = mode;
+    el.modeSeg.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+    renderLegend();
+    restyleAll();
+  }
+
   function bindEvents() {
     bindSheet();
     el.btnSearch.addEventListener("click", runSearch);
@@ -1552,12 +1560,7 @@
     });
     el.modeSeg.querySelectorAll("button").forEach((btn) => {
       btn.addEventListener("click", () => {
-        if (state.riskMode === btn.dataset.mode && state.modePicked) return;
-        state.riskMode = btn.dataset.mode;
-        state.modePicked = true;
-        el.modeSeg.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b === btn));
-        renderLegend();
-        restyleAll();
+        if (state.riskMode !== btn.dataset.mode) setMode(btn.dataset.mode);
       });
     });
     el.btnClosePcyModal.addEventListener("click", () => el.pcyModal.classList.add("hidden"));
@@ -1598,6 +1601,7 @@
       })(),
       fetchLiveWeatherForCenter(true),
     ]);
+    if (!state.casualtyTree) setMode("property");
     await fetchViewportBuildings();
   }
 
