@@ -37,6 +37,7 @@ from scripts.mine_pcy_rules import pcy, resolve_nfds_path  # noqa: E402
 SEED = 42
 BOOTSTRAP_REPS = 1000
 LSH_QUERIES = 200
+NEW_MAP = {"map_now", "map_now_weather"}  # 최종 보고서를 쓴 뒤에 고친 지도 점수. docs/validation.md에만 싣는다
 KEEP_RATIO = 1.15  # same threshold the miner uses to select candidate rules
 RESULTS = ROOT_DIR / "data" / "report_results.json"
 FIGURES = ROOT_DIR / "docs" / "figures"
@@ -500,7 +501,7 @@ def compute() -> dict:
     def validation(key: str) -> dict:
         t = report["targets"][key]
         keep = ("auc", "auc_ci95", "top10_hit_rate")
-        return {"base_rate": t["base_rate_test"], **{m: {k: v[k] for k in keep} for m, v in t["methods"].items()}}
+        return {"base_rate": t["base_rate_test"], **{m: {k: v[k] for k in keep} for m, v in t["methods"].items() if m not in NEW_MAP}}
 
     return {
         "seed": SEED,
